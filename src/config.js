@@ -32,4 +32,7 @@ validateRuntimeSecurity(parsed.data, {
   testOnlyPaymentEnabled: process.env.GCIMS_ALLOW_TEST_ONLY_PAYMENT === 'true'
 });
 
-export const config = Object.freeze(parsed.data);
+export const config = Object.freeze({
+  ...parsed.data,
+  CORS_ORIGINS: Object.freeze(parsed.data.CORS_ORIGIN.split(',').map((value) => value.trim()).filter(Boolean))
+});

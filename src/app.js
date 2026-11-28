@@ -37,7 +37,7 @@ export async function buildApp() {
 
   await app.register(helmet, { global: true });
   await app.register(cors, {
-    origin: config.CORS_ORIGIN.split(',').map((v) => v.trim()).filter(Boolean),
+    origin: [...config.CORS_ORIGINS],
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['content-type', 'idempotency-key', 'if-match', 'x-request-id', 'x-csrf-token']
   });

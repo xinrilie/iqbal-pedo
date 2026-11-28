@@ -1,8 +1,13 @@
 import bcrypt from 'bcryptjs';
+import { randomBytes } from 'node:crypto';
 import { pool } from './lib/db.js';
 import { forbidden, unauthorized } from './lib/errors.js';
 import { config } from './config.js';
 import { csrfTokenMatches, extractAccessToken } from './lib/session-cookie.js';
+
+// Compared against when no account matches, so unknown usernames take as long as wrong passwords.
+// Cost 12 must match the cost used when storing real password hashes.
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync(randomBytes(16).toString('hex'), 12);
 
 export async function registerAuth(app) {
   app.decorateRequest('gcims', null);
@@ -34,7 +39,7 @@ export async function registerAuth(app) {
       if (fetchSite === 'cross-site') throw forbidden('Request lintas situs ditolak.');
       const origin = request.headers.origin;
       if (origin) {
-        const allowedOrigins = new Set(config.CORS_ORIGIN.split(',').map((value) => value.trim()));
+        const allowedOrigins = new Set(config.CORS_ORIGINS);
         if (config.NODE_ENV !== 'production') allowedOrigins.add(`${request.protocol}://${request.headers.host}`);
         if (!allowedOrigins.has(origin)) throw forbidden('Origin request tidak diizinkan.');
       }
@@ -91,6 +96,7 @@ export async function loginWithPassword({ username, email, password, companyId, 
     [identifier, companyId ?? null, outletId ?? null, scopedLogin,
       config.GCIMS_DEFAULT_COMPANY_CODE, config.GCIMS_DEFAULT_OUTLET_CODE]
   );
+  if (!result.rowCount) await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
   const matchingUsers = [];
   for (const row of result.rows) {
     if (row.password_hash && await bcrypt.compare(password, row.password_hash)) matchingUsers.push(row);

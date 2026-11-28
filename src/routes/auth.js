@@ -31,7 +31,7 @@ export async function authRoutes(app) {
     }
     const origin = request.headers.origin;
     if (origin) {
-      const allowedOrigins = new Set(config.CORS_ORIGIN.split(',').map((value) => value.trim()));
+      const allowedOrigins = new Set(config.CORS_ORIGINS);
       if (config.NODE_ENV !== 'production') allowedOrigins.add(`${request.protocol}://${request.headers.host}`);
       if (!allowedOrigins.has(origin)) {
         request.log.warn({ security_event: 'auth.login.blocked', reason: 'origin_rejected', remote_address: request.ip }, 'Login request from an untrusted origin blocked');

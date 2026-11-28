@@ -72,6 +72,7 @@ test('security and catalog regression guards are present in service source', asy
     readFile(resolve(root, 'lib/kds-service.js'), 'utf8')
   ]);
   assert.equal((auth.match(/gcims\.companies c ON c\.id = cm\.company_id AND c\.is_active = TRUE/g) ?? []).length, 2);
+  assert.match(auth, /if \(!result\.rowCount\) await bcrypt\.compare\(password, DUMMY_PASSWORD_HASH\)/);
   assert.match(pos, /requirePermission\('admin\.menu\.read'\)/);
   assert.match(order, /RECIPE_REQUIRED/);
   assert.match(payment, /paymentRequestFingerprint\(\{ companyId, outletId, orderId, body \}\)/);

@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
+
+// The admin script is split into ordered files under public/js/admin; read them as one source.
+async function readAdminScript() {
+  const dir = resolve('public/js/admin');
+  const files = (await readdir(dir)).filter((name) => name.endsWith('.js')).sort();
+  return (await Promise.all(files.map((name) => readFile(resolve(dir, name), 'utf8')))).join('\n');
+}
 
 test('API routes in implementation match declared core paths', async () => {
   const root = resolve('src/routes');
@@ -30,7 +37,7 @@ test('admin stocktake and procurement views are routed and permission guarded', 
     readFile(resolve('src/routes/stocktakes.js'), 'utf8'),
     readFile(resolve('src/routes/procurement.js'), 'utf8'),
     readFile(resolve('public/admin.html'), 'utf8'),
-    readFile(resolve('public/admin.js'), 'utf8'),
+    readAdminScript(),
     readFile(resolve('db/migrations/0012_auth_session_revocation.sql'), 'utf8')
   ]);
   for (const path of ['/admin/suppliers', '/admin/purchase-orders', '/admin/goods-receipts']) assert.ok(ui.includes(path));
@@ -45,7 +52,7 @@ test('admin ledger export is permission guarded and matches current ledger filte
   const [admin, html, js] = await Promise.all([
     readFile(resolve('src/routes/admin.js'), 'utf8'),
     readFile(resolve('public/admin.html'), 'utf8'),
-    readFile(resolve('public/admin.js'), 'utf8')
+    readAdminScript()
   ]);
   assert.match(admin, /app\.get\('\/admin\/inventory\/ledger\/export'.*admin\.inventory\.read/s);
   assert.match(admin, /LIMIT 10001/);
@@ -58,7 +65,7 @@ test('admin ledger export is permission guarded and matches current ledger filte
 test('admin browser script selectors resolve to page or dialog elements', async () => {
   const [html, js] = await Promise.all([
     readFile(resolve('public/admin.html'), 'utf8'),
-    readFile(resolve('public/admin.js'), 'utf8')
+    readAdminScript()
   ]);
   const ids = new Set([...html.matchAll(/\bid="([A-Za-z0-9_-]+)"/g)].map((match) => match[1]));
   const selectors = new Set([...js.matchAll(/\$\('#([A-Za-z0-9_-]+)'\)/g)].map((match) => match[1]));
