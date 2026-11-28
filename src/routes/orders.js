@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { badRequest, notFound } from '../lib/errors.js';
+import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { pool, withTransaction } from '../lib/db.js';
 import { createDraftOrder, getOrder, replaceDraftOrderItems } from '../lib/order-service.js';
 import { releaseOrderStock } from '../lib/inventory-service.js';
