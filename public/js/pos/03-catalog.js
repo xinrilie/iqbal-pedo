@@ -99,7 +99,7 @@ function renderMenuGrid() {
         <div class="menu-card-bottom"><strong class="menu-price">${formatMoney(product.price_amount)}</strong>${product.is_test_price ? '<span class="test-price-pill">Harga uji</span>' : ''}${available
           ? `<button class="add-button" type="button" data-add-variant="${escapeHtml(product.menu_variant_id)}" aria-label="Tambah ${escapeHtml(product.menu.menu_name)} ke pesanan" ${state.busy || state.paymentRequest || !state.shift ? 'disabled' : ''}>+</button>`
           : stockLimit === 0 || !stockAllowsAdd
-            ? `<button class="unavailable-tag stock-alert-button" type="button" data-stock-alert="${escapeHtml(product.menu.menu_variant_id)}" data-stock-limit="${stockLimit ?? 0}" data-product-name="${escapeHtml(product.menu.menu_name)}">${stockLimit === 0 ? 'Stok habis' : 'Batas stok'}</button>`
+            ? `<button class="unavailable-tag stock-alert-button" type="button" data-stock-alert="${escapeHtml(product.menu_variant_id)}" data-stock-limit="${stockLimit ?? 0}" data-product-name="${escapeHtml(product.menu.menu_name)}">${stockLimit === 0 ? 'Stok habis' : 'Batas stok'}</button>`
             : `<span class="unavailable-tag">${escapeHtml(unavailableReason === 'Stok bahan habis' ? 'Stok habis' : 'Tidak tersedia')}</span>`}</div>
       </div></article>`;
   }).join('');
