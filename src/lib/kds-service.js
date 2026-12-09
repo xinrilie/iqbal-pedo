@@ -1,4 +1,4 @@
-import { pool, withTransaction } from './db.js';
+import { db, withTransaction } from './db.js';
 import { badRequest, conflict, notFound, unprocessable } from './errors.js';
 import { decodeQueueCursor, encodeQueueCursor } from './ids.js';
 import { deriveTicketStatus } from './kds-rules.js';
@@ -22,7 +22,7 @@ function validateTransition(from, to) {
 export async function listTickets({ companyId, outletId, status, stationCode, limit, cursor }) {
   const after = decodeQueueCursor(cursor);
   if (cursor && !after) throw badRequest('Cursor KDS tidak valid.');
-  const result = await pool.query(
+  const result = await db.query(
     `WITH page AS (
        SELECT id
          FROM gcims.kitchen_tickets
@@ -82,7 +82,7 @@ export async function listTickets({ companyId, outletId, status, stationCode, li
 }
 
 export async function getTicket({ companyId, outletId, ticketId }) {
-  const header = await pool.query(
+  const header = await db.query(
     `SELECT kt.*, o.order_number
        FROM gcims.kitchen_tickets kt
        JOIN gcims.sales_orders o ON o.company_id = kt.company_id AND o.id = kt.order_id
@@ -90,7 +90,7 @@ export async function getTicket({ companyId, outletId, ticketId }) {
     [companyId, outletId, ticketId]
   );
   if (!header.rowCount) throw notFound('Tiket barista tidak ditemukan.');
-  const itemRows = await pool.query(
+  const itemRows = await db.query(
     `SELECT id, menu_name_snapshot AS menu_name, variant_name_snapshot AS variant_name,
             quantity::text, status, item_note
        FROM gcims.kitchen_ticket_items

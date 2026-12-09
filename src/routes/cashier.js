@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { pool, withTransaction } from '../lib/db.js';
+import { db, withTransaction } from '../lib/db.js';
 import { badRequest, conflict, notFound, unprocessable } from '../lib/errors.js';
 
 const SafeAmount = z.number().int().nonnegative().refine(Number.isSafeInteger);
@@ -20,7 +20,7 @@ export async function cashierRoutes(app) {
     const parsed = CashierStockQuery.safeParse(request.query);
     if (!parsed.success) throw badRequest('Parameter stok tidak valid.', parsed.error.issues);
     const { companyId, outletId } = request.gcims;
-    const result = await pool.query(
+    const result = await db.query(
       `SELECT ii.id AS inventory_item_id,ii.sku,ii.name,ic.name AS category_name,u.code AS base_uom_code,ii.track_expiry,
               sl.id AS stock_location_id,sl.code AS stock_location_code,sl.name AS stock_location_name,
               COALESCE(SUM(CASE WHEN
@@ -76,7 +76,7 @@ export async function cashierRoutes(app) {
 
   app.get('/cashier/shift', { preHandler: [app.authenticate, app.requirePermission('pos.shift.read')] }, async (request) => {
     const { companyId, outletId, userId } = request.gcims;
-    const result = await pool.query(
+    const result = await db.query(
       `SELECT s.id, s.status, s.opened_at, s.opening_cash_amount,
               COALESCE(ev.cash_in,0)::bigint AS cash_in_amount,
               COALESCE(ev.cash_out,0)::bigint AS cash_out_amount,
@@ -99,7 +99,7 @@ export async function cashierRoutes(app) {
       [companyId, outletId, userId]
     );
     const shift = result.rows[0] ?? null;
-    const drafts = shift ? await pool.query(
+    const drafts = shift ? await db.query(
       `SELECT o.id,o.order_number,o.status,o.grand_total_amount::text,
               latest_payment.status AS payment_status,o.updated_at
          FROM gcims.sales_orders o
@@ -243,7 +243,7 @@ export async function cashierRoutes(app) {
   app.get('/cashier/transactions', { preHandler: [app.authenticate, app.requirePermission('pos.order.read')] }, async (request) => {
     const query = z.object({ limit: z.coerce.number().int().min(1).max(100).default(50) }).safeParse(request.query);
     if (!query.success) throw badRequest('Parameter riwayat transaksi tidak valid.', query.error.issues);
-    const result = await pool.query(
+    const result = await db.query(
       `SELECT o.id AS order_id,o.order_number,o.order_type,o.table_label,o.status AS order_status,
               o.grand_total_amount,p.id AS payment_id,p.payment_number,p.method,p.confirmed_at,
               p.cash_received_amount,p.cash_change_amount,

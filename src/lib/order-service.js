@@ -1,4 +1,4 @@
-import { withTransaction, pool } from './db.js';
+import { withTransaction, db } from './db.js';
 import { badRequest, conflict, forbidden, notFound, unprocessable } from './errors.js';
 import { makeDocumentNumber, requestHash } from './ids.js';
 import { formatMilli, lineGrossAmount, quantityToMilli, taxAmount, safeInteger } from './money.js';
@@ -253,7 +253,7 @@ export async function replaceDraftOrderItems({ companyId, outletId, orderId, use
 }
 
 export async function getOrder({ companyId, outletId, orderId }) {
-  const header = await pool.query(
+  const header = await db.query(
     `SELECT o.*, p.status AS payment_status, kt.status AS production_status
        FROM gcims.sales_orders o
        LEFT JOIN LATERAL (
@@ -265,7 +265,7 @@ export async function getOrder({ companyId, outletId, orderId }) {
   );
   if (!header.rowCount) throw notFound('Pesanan tidak ditemukan.');
   const order = header.rows[0];
-  const itemRows = await pool.query(
+  const itemRows = await db.query(
     `SELECT soi.id,soi.menu_variant_id,soi.menu_name_snapshot AS menu_name,soi.variant_name_snapshot AS variant_name,
             soi.quantity::text,soi.unit_price_amount,soi.gross_amount,soi.discount_amount,
             soi.tax_amount,soi.total_amount,soi.item_note,mv.product_type

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
-import { pool, withTransaction } from '../lib/db.js';
+import { db, withTransaction } from '../lib/db.js';
 import { createDraftOrder, getOrder, replaceDraftOrderItems } from '../lib/order-service.js';
 import { releaseOrderStock } from '../lib/inventory-service.js';
 
@@ -28,7 +28,7 @@ export async function orderRoutes(app) {
     preHandler: [app.authenticate, app.requirePermission('pos.order.create')]
   }, async (request) => {
     if (request.params.outletId !== request.gcims.outletId) throw notFound('Outlet tidak ditemukan.');
-    const result = await pool.query(
+    const result = await db.query(
       `SELECT sl.id,sl.code,sl.name,sl.location_type,o.code AS outlet_code,o.name AS outlet_name
          FROM gcims.stock_locations sl
          JOIN gcims.outlets o ON o.company_id=sl.company_id AND o.id=sl.outlet_id
