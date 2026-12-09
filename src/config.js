@@ -8,7 +8,7 @@ const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   HOST: z.string().default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-  DATABASE_URL: z.string().min(1),
+  DB_PATH: z.string().default('./db/gcims_offline.db'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET harus minimal 32 karakter'),
   JWT_TTL: z.string().default('15m').refine(isValidJwtTtl, 'Gunakan format durasi seperti 15m.'),
   GCIMS_DEFAULT_COMPANY_CODE: z.string().default('GOURMET-COFFEE'),
