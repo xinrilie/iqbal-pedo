@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { randomBytes } from 'node:crypto';
-import { pool } from './lib/db.js';
+import { db } from './lib/db.js';
 import { forbidden, unauthorized } from './lib/errors.js';
 import { config } from './config.js';
 import { csrfTokenMatches, extractAccessToken } from './lib/session-cookie.js';

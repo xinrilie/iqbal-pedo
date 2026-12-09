@@ -50,7 +50,7 @@ export function query(sql, params = []) {
   const { sql: convertedSql, params: convertedParams } = convertSql(sql, params);
   const stmt = db.prepare(convertedSql);
   const rows = stmt.all(convertedParams);
-  return { rows };
+  return { rows, rowCount: rows.length };
 }
 
 export function exec(sql, params = []) {
