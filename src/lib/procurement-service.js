@@ -1,4 +1,4 @@
-import { withTransaction, pool } from './db.js';
+import { withTransaction, db } from './db.js';
 import { badRequest, conflict, notFound, unprocessable } from './errors.js';
 import { makeDocumentNumber, requestHash } from './ids.js';
 import {
@@ -48,7 +48,7 @@ async function getPurchaseUomFactor(client, { companyId, inventoryItemId, purcha
 }
 
 export async function listSuppliers({ companyId, q, includeInactive = false, limit = 50 }) {
-  const result = await pool.query(
+  const result = await db.query(
     `SELECT s.id,s.code,s.name,s.contact_name,s.email,s.phone,s.address,s.payment_terms,
             s.default_lead_time_days,s.is_active,s.created_at,s.updated_at,
             COUNT(DISTINCT sii.id)::integer AS catalog_item_count
@@ -65,7 +65,7 @@ export async function listSuppliers({ companyId, q, includeInactive = false, lim
 }
 
 export async function listProcurementInventoryItems({ companyId }) {
-  const result = await pool.query(
+  const result = await db.query(
     `SELECT i.id,i.sku,i.name,i.base_uom_id,u.code AS base_uom_code,i.track_lot,i.track_expiry,
             jsonb_agg(DISTINCT jsonb_build_object('id',units.uom_id,'code',units.code,'name',units.name)) AS purchase_uoms
        FROM gcims.inventory_items i
@@ -130,9 +130,9 @@ export async function updateSupplier({ companyId, userId, supplierId, body }) {
 }
 
 export async function listSupplierItems({ companyId, supplierId }) {
-  const supplier = await pool.query('SELECT id,name FROM gcims.suppliers WHERE company_id=$1 AND id=$2', [companyId, supplierId]);
+  const supplier = await db.query('SELECT id,name FROM gcims.suppliers WHERE company_id=$1 AND id=$2', [companyId, supplierId]);
   if (!supplier.rowCount) throw notFound('Supplier tidak ditemukan.');
-  const result = await pool.query(
+  const result = await db.query(
     `SELECT sii.id,sii.supplier_id,sii.inventory_item_id,i.sku,i.name AS inventory_item_name,
             sii.supplier_sku,sii.purchase_uom_id,u.code AS purchase_uom_code,u.name AS purchase_uom_name,
             sii.default_unit_price,sii.minimum_order_qty::numeric(18,6)::text AS minimum_order_qty,
@@ -192,7 +192,7 @@ async function loadPurchaseOrder(client, { companyId, outletId, poId, forUpdate 
 
 export async function getPurchaseOrder({ companyId, outletId, poId }) {
   const po = await loadPurchaseOrder(pool, { companyId, outletId, poId });
-  const lines = await pool.query(
+  const lines = await db.query(
     `SELECT poi.*,i.sku,u.code AS purchase_uom_code,u.name AS purchase_uom_name,
             COALESCE(received.received_qty,0)::numeric(18,6)::text AS quantity_received_purchase_uom,
             GREATEST(poi.quantity_ordered-COALESCE(received.received_qty,0),0)::numeric(18,6)::text AS quantity_outstanding_purchase_uom
@@ -212,7 +212,7 @@ export async function getPurchaseOrder({ companyId, outletId, poId }) {
 }
 
 export async function listPurchaseOrders({ companyId, outletId, status, supplierId, limit = 50 }) {
-  const result = await pool.query(
+  const result = await db.query(
     `SELECT po.id,po.po_number,po.status,po.ordered_at,po.expected_at,po.total_amount,po.currency_code,
             s.id AS supplier_id,s.code AS supplier_code,s.name AS supplier_name,
             COALESCE(received.received_lines,0)::integer AS received_lines
@@ -404,7 +404,7 @@ export async function createGoodsReceipt({ companyId,outletId,userId,poId,idempo
 }
 
 export async function listGoodsReceipts({companyId,outletId,status,poId,limit=50}){
-  const result=await pool.query(
+  const result=await db.query(
     `SELECT gr.id,gr.receipt_number,gr.status,gr.received_at,gr.supplier_document_no,gr.purchase_order_id,po.po_number,
             COUNT(gri.id)::integer AS line_count,COALESCE(SUM(gri.quantity_accepted_base),0)::numeric(18,6)::text AS accepted_base_total
        FROM gcims.goods_receipts gr JOIN gcims.purchase_orders po ON po.company_id=gr.company_id AND po.id=gr.purchase_order_id
@@ -417,13 +417,13 @@ export async function listGoodsReceipts({companyId,outletId,status,poId,limit=50
 }
 
 export async function getGoodsReceipt({companyId,outletId,receiptId}){
-  const header=await pool.query(
+  const header=await db.query(
     `SELECT gr.*,po.po_number,po.supplier_id,s.name AS supplier_name
        FROM gcims.goods_receipts gr JOIN gcims.purchase_orders po ON po.company_id=gr.company_id AND po.outlet_id=gr.outlet_id AND po.id=gr.purchase_order_id
        JOIN gcims.suppliers s ON s.company_id=po.company_id AND s.id=po.supplier_id
       WHERE gr.company_id=$1 AND gr.outlet_id=$2 AND gr.id=$3`,[companyId,outletId,receiptId]);
   if(!header.rowCount) throw notFound('Goods receipt tidak ditemukan.');
-  const lines=await pool.query(
+  const lines=await db.query(
     `SELECT gri.*,i.sku,i.name AS inventory_item_name,poi.line_no,poi.quantity_ordered,poi.purchase_uom_id,u.code AS purchase_uom_code,
             l.lot_code,l.expiry_date AS lot_expiry_date
        FROM gcims.goods_receipt_items gri

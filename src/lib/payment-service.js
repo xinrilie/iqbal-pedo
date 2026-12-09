@@ -1,4 +1,4 @@
-import { withTransaction, pool } from './db.js';
+import { withTransaction, db } from './db.js';
 import { badRequest, conflict, notFound, unprocessable, notImplemented } from './errors.js';
 import { makeDocumentNumber } from './ids.js';
 import { safeInteger } from './money.js';
@@ -140,7 +140,7 @@ export async function createCashPayment({ companyId, outletId, orderId, userId, 
 }
 
 export async function getPayment({ companyId, outletId, paymentId }) {
-  const result = await pool.query(
+  const result = await db.query(
     `SELECT p.*, o.outlet_id
        FROM gcims.payments p
        JOIN gcims.sales_orders o ON o.company_id = p.company_id AND o.id = p.order_id
@@ -161,7 +161,7 @@ export async function getPayment({ companyId, outletId, paymentId }) {
 
 export async function getReceipt({ companyId, outletId, orderId }) {
   const order = await (await import('./order-service.js')).getOrder({ companyId, outletId, orderId });
-  const payments = await pool.query(
+  const payments = await db.query(
     `SELECT p.id, p.amount
        FROM gcims.payments p
        JOIN gcims.sales_orders o ON o.company_id = p.company_id AND o.id = p.order_id

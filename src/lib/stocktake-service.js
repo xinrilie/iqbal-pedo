@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { pool, withTransaction } from './db.js';
+import { db, withTransaction } from './db.js';
 import { badRequest, conflict, forbidden, notFound } from './errors.js';
 import { assertMakerChecker } from './procurement-rules.js';
 
@@ -23,7 +23,7 @@ async function lockStocktake(client, { companyId, outletId, stocktakeId }) {
 }
 
 export async function listStocktakes({ companyId, outletId, limit = 50 }) {
-  const result = await pool.query(
+  const result = await db.query(
     `SELECT st.id,st.stocktake_number,st.status,st.cutoff_at,st.created_at,st.completed_at,st.posted_at,
             sl.name AS stock_location_name,creator.full_name AS created_by_name,
             COUNT(si.id)::integer AS line_count,
