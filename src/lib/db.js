@@ -1,5 +1,8 @@
-import Database from 'better-sqlite3';
+import { createRequire } from 'node:module';
 import { config } from '../config.js';
+
+const require = createRequire(import.meta.url);
+const Database = require('better-sqlite3');
 
 const dbPath = config.DB_PATH ?? './db/gcims_offline.db';
 export const db = new Database(dbPath);
