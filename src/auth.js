@@ -19,7 +19,7 @@ export async function registerAuth(app) {
     }
     const { sub, company_id: companyId, outlet_id: outletId, token_version: tokenVersion } = request.user ?? {};
     if (!sub || !companyId || !outletId) throw unauthorized('Token tidak memiliki scope perusahaan/outlet.');
-    const active = await pool.query(
+    const active = await db.query(
       `SELECT u.auth_token_version
          FROM gcims.users u
          JOIN gcims.company_memberships cm ON cm.user_id = u.id AND cm.company_id = $2
@@ -53,7 +53,7 @@ export async function registerAuth(app) {
   app.decorate('requirePermission', function requirePermission(permissionCode) {
     return async function permissionGuard(request) {
       if (!request.gcims) throw unauthorized();
-      const result = await pool.query(
+      const result = await db.query(
         `SELECT 1
            FROM gcims.company_memberships cm
            JOIN gcims.user_role_assignments ura
@@ -76,7 +76,7 @@ export async function registerAuth(app) {
 export async function loginWithPassword({ username, email, password, companyId, outletId }) {
   const identifier = username ?? email;
   const scopedLogin = Boolean(companyId && outletId);
-  const result = await pool.query(
+  const result = await db.query(
     `SELECT DISTINCT u.id, u.full_name, u.email, u.password_hash, u.auth_token_version,
             c.id AS company_id, o.id AS outlet_id
        FROM gcims.users u

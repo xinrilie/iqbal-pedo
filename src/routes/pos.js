@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { pool } from '../lib/db.js';
+import { db } from '../lib/db.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { decodeCursor, encodeCursor } from '../lib/ids.js';
 
@@ -21,7 +21,7 @@ export async function posRoutes(app) {
     if (!parsed.success) throw badRequest('Parameter katalog tidak valid.', parsed.error.issues);
     const q = parsed.data;
     if (q.stockLocationId) {
-      const location = await pool.query(
+      const location = await db.query(
         `SELECT 1 FROM gcims.stock_locations
           WHERE company_id=$1 AND outlet_id=$2 AND id=$3 AND is_active=TRUE`,
         [request.gcims.companyId, request.gcims.outletId, q.stockLocationId]
@@ -33,7 +33,7 @@ export async function posRoutes(app) {
     }
     const cursor = decodeCursor(q.cursor);
     if (q.cursor && !cursor) throw badRequest('Cursor tidak valid.');
-    const result = await pool.query(
+    const result = await db.query(
       `WITH menu_page AS (
          SELECT m.id
            FROM gcims.menus m

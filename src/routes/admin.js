@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
 import { isBcryptPasswordLengthValid } from '../lib/auth-input.js';
-import { pool, withTransaction } from '../lib/db.js';
+import { db, withTransaction } from '../lib/db.js';
 import { badRequest, conflict, notFound, unprocessable } from '../lib/errors.js';
 import { cashierShiftCsv, salesReportCsv, stockLedgerCsv } from '../lib/csv.js';
 
@@ -54,7 +54,7 @@ const MenuCreate = z.object({
 });
 
 async function reportRange(companyId, outletId, query) {
-  const { rows } = await pool.query(
+  const { rows } = await db.query(
     `SELECT (now() AT TIME ZONE timezone_name)::date::text AS today
        FROM gcims.outlets WHERE company_id=$1 AND id=$2`, [companyId, outletId]
   );
@@ -71,7 +71,7 @@ export async function adminRoutes(app) {
   app.get('/admin/menus', { preHandler: [app.authenticate, app.requirePermission('admin.menu.read')] }, async (request) => {
     const { companyId, outletId } = request.gcims;
     const [menuResult, ingredientResult, categoryResult] = await Promise.all([
-      pool.query(
+      db.query(
         `SELECT m.id AS menu_id,m.code AS menu_code,m.name AS menu_name,m.description,m.is_active AS menu_active,
                 mc.name AS category_name,mv.id AS variant_id,mv.code AS variant_code,mv.name AS variant_name,
                 mv.is_active AS variant_active,COALESCE(omv.price_amount,mv.price_amount)::text AS price_amount,
@@ -107,12 +107,12 @@ export async function adminRoutes(app) {
           WHERE m.company_id=$1
           ORDER BY m.is_active DESC,mc.name NULLS LAST,m.name,mv.is_default DESC,mv.name`, [companyId, outletId]
       ),
-      pool.query(
+      db.query(
         `SELECT ii.id,ii.sku,ii.name,u.code AS uom_code
            FROM gcims.inventory_items ii JOIN gcims.uoms u ON u.id=ii.base_uom_id
           WHERE ii.company_id=$1 AND ii.is_active ORDER BY ii.name,ii.sku`, [companyId]
       ),
-      pool.query(
+      db.query(
         `SELECT id,code,name FROM gcims.menu_categories WHERE company_id=$1 AND is_active ORDER BY sort_order,name`, [companyId]
       )
     ]);
@@ -311,7 +311,7 @@ export async function adminRoutes(app) {
   });
 
   app.get('/admin/cashiers', { preHandler: [app.authenticate, app.requirePermission('admin.users.read')] }, async (request) => {
-    const result = await pool.query(
+    const result = await db.query(
       `SELECT u.id,u.full_name,split_part(u.email,'@',1) AS username,u.email,u.is_active,u.last_login_at,
               ura.outlet_id,
               shift.id AS open_shift_id,shift.opened_at AS shift_opened_at,
@@ -337,7 +337,7 @@ export async function adminRoutes(app) {
   });
 
   app.get('/admin/admins', { preHandler: [app.authenticate, app.requirePermission('admin.users.read')] }, async (request) => {
-    const result = await pool.query(
+    const result = await db.query(
       `SELECT u.id,u.full_name,split_part(u.email,'@',1) AS username,u.is_active,u.last_login_at
          FROM gcims.users u
          JOIN gcims.company_memberships cm ON cm.company_id=$1 AND cm.user_id=u.id AND cm.membership_status='active'
@@ -527,7 +527,7 @@ export async function adminRoutes(app) {
     const range=await reportRange(companyId,outletId,parsed.data);
     const params=[companyId,outletId,range.from,range.to,parsed.data.cashier_id??null];
     const [summary,rows]=await Promise.all([
-      pool.query(
+      db.query(
         `SELECT COUNT(DISTINCT p.order_id)::integer AS transaction_count,
                 COALESCE(SUM(p.amount),0)::bigint AS paid_amount,
                 COALESCE(SUM(p.cash_received_amount) FILTER (WHERE p.method='cash'),0)::bigint AS cash_received_amount,
@@ -537,7 +537,7 @@ export async function adminRoutes(app) {
           WHERE p.company_id=$1 AND o.outlet_id=$2 AND p.status='succeeded'
             AND (p.confirmed_at AT TIME ZONE outlet.timezone_name)::date BETWEEN $3::date AND $4::date
             AND ($5::uuid IS NULL OR o.cashier_user_id=$5)`,params),
-      pool.query(
+      db.query(
         `SELECT p.id AS payment_id,p.payment_number,p.method,p.amount,p.cash_received_amount,p.cash_change_amount,p.confirmed_at,
                 o.id AS order_id,o.order_number,o.order_type,o.table_label,o.status AS order_status,
                 COALESCE(u.full_name,'Kasir tidak diketahui') AS cashier_name,o.cashier_user_id,
@@ -564,7 +564,7 @@ export async function adminRoutes(app) {
     if (!parsed.success) throw badRequest('Parameter ekspor penjualan tidak valid.', parsed.error.issues);
     const { companyId, outletId } = request.gcims;
     const range = await reportRange(companyId, outletId, parsed.data);
-    const result = await pool.query(
+    const result = await db.query(
       `SELECT p.payment_number,p.method,p.amount::text,p.cash_received_amount::text,p.cash_change_amount::text,p.confirmed_at,
               o.order_number,o.order_type,o.table_label,o.status AS order_status,
               COALESCE(u.full_name,'Kasir tidak diketahui') AS cashier_name,
@@ -599,7 +599,7 @@ export async function adminRoutes(app) {
     if(!parsed.success) throw badRequest('Parameter rekap shift tidak valid.',parsed.error.issues);
     const {companyId,outletId}=request.gcims;
     const range=await reportRange(companyId,outletId,parsed.data);
-    const result=await pool.query(
+    const result=await db.query(
       `SELECT s.id,s.status,s.opened_at,s.closed_at,s.opening_cash_amount,s.closing_cash_amount,
               COALESCE(s.expected_cash_amount,s.opening_cash_amount+COALESCE(ev.cash_in,0)-COALESCE(ev.cash_out,0)+COALESCE(sales.cash_sales,0))::bigint AS expected_cash_amount,
               s.variance_amount,s.closing_note,u.id AS cashier_id,u.full_name AS cashier_name,
@@ -626,7 +626,7 @@ export async function adminRoutes(app) {
     if (!parsed.success) throw badRequest('Parameter ekspor rekap shift tidak valid.', parsed.error.issues);
     const { companyId, outletId } = request.gcims;
     const range = await reportRange(companyId, outletId, parsed.data);
-    const result = await pool.query(
+    const result = await db.query(
       `SELECT s.status,s.opened_at,s.closed_at,s.opening_cash_amount::text,s.closing_cash_amount::text,
               COALESCE(s.expected_cash_amount,s.opening_cash_amount+COALESCE(ev.cash_in,0)-COALESCE(ev.cash_out,0)+COALESCE(sales.cash_sales,0))::text AS expected_cash_amount,
               s.variance_amount::text,s.closing_note,u.full_name AS cashier_name,
@@ -660,7 +660,7 @@ export async function adminRoutes(app) {
 
   app.get('/admin/dashboard', { preHandler: [app.authenticate, app.requirePermission('admin.dashboard.read')] }, async (request) => {
     const { companyId, outletId } = request.gcims;
-    const result = await pool.query(
+    const result = await db.query(
       `WITH scope AS (
          SELECT timezone_name,name AS outlet_name FROM gcims.outlets WHERE company_id=$1 AND id=$2
        ), item_balances AS (
@@ -707,7 +707,7 @@ export async function adminRoutes(app) {
     const parsed = InventoryQuery.safeParse(request.query);
     if (!parsed.success) throw badRequest('Parameter inventori tidak valid.', parsed.error.issues);
     const { companyId, outletId } = request.gcims;
-    const result = await pool.query(
+    const result = await db.query(
       `SELECT ii.id,ii.sku,ii.name,ii.description,ii.is_active,ii.track_lot,ii.track_expiry,
               ii.allow_negative_stock,ii.minimum_stock_base::text,ii.safety_stock_base::text,
               u.code AS base_uom_code,ic.name AS category_name,
@@ -782,7 +782,7 @@ export async function adminRoutes(app) {
       throw badRequest('Rentang ledger maksimal 367 hari.');
     }
     const [ledgerResult, locationResult] = await Promise.all([
-      pool.query(
+      db.query(
         `WITH ledger_balances AS (
            SELECT id,
                   SUM(quantity_delta_base) OVER (
@@ -819,7 +819,7 @@ export async function adminRoutes(app) {
           LIMIT $8 OFFSET $9`,
         [companyId,outletId,from??null,to??null,locationId??null,movementType??null,q||null,limit,offset]
       ),
-      pool.query(
+      db.query(
         `SELECT id,name,code FROM gcims.stock_locations
           WHERE company_id=$1 AND outlet_id=$2 AND is_active ORDER BY name`, [companyId,outletId]
       )
@@ -841,7 +841,7 @@ export async function adminRoutes(app) {
       throw badRequest('Rentang ledger maksimal 367 hari.');
     }
 
-    const result = await pool.query(
+    const result = await db.query(
       `WITH ledger_balances AS (
          SELECT id,
                 SUM(quantity_delta_base) OVER (

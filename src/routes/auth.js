@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
 import { loginWithPassword } from '../auth.js';
 import { badRequest, forbidden } from '../lib/errors.js';
-import { pool } from '../lib/db.js';
+import { db } from '../lib/db.js';
 import { withTransaction } from '../lib/db.js';
 import { isBcryptPasswordLengthValid, toLoginCredentials } from '../lib/auth-input.js';
 import { accessTokenClaims } from '../lib/jwt-claims.js';
@@ -54,19 +54,19 @@ export async function authRoutes(app) {
     const csrfToken = randomBytes(32).toString('base64url');
     const claims = accessTokenClaims(user, csrfToken);
     const token = app.jwt.sign(claims.payload, { ...claims.options, expiresIn: config.JWT_TTL });
-    await pool.query('UPDATE gcims.users SET last_login_at = now() WHERE id = $1', [user.id]);
+    await db.query('UPDATE gcims.users SET last_login_at = now() WHERE id = $1', [user.id]);
     reply.header('set-cookie', serializeSessionCookie(token, { ttl: config.JWT_TTL, secure: config.NODE_ENV === 'production' }));
     const { company_id: companyId, outlet_id: outletId, auth_token_version: _tokenVersion, ...publicUser } = user;
     return reply.code(200).send({ token_type: 'Cookie', expires_in: config.JWT_TTL, csrf_token: csrfToken, user: publicUser, scope: { company_id: companyId, outlet_id: outletId } });
   });
 
   app.post('/auth/logout', { preHandler: [app.authenticate] }, async (request, reply) => {
-    await withTransaction(async (client) => {
-      await client.query(
+    await withTransaction(async (db) => {
+      await db.query(
         `UPDATE gcims.users SET auth_token_version=auth_token_version+1,updated_at=now() WHERE id=$1`,
         [request.gcims.userId]
       );
-      await client.query(
+      await db.query(
         `INSERT INTO gcims.audit_logs(company_id,outlet_id,actor_user_id,action,entity_type,entity_id,after_data)
          VALUES($1,$2,$3,'auth.session.revoked','user',$3,jsonb_build_object('reason','logout'))`,
         [request.gcims.companyId,request.gcims.outletId,request.gcims.userId]
@@ -78,8 +78,8 @@ export async function authRoutes(app) {
 
   app.get('/auth/me', { preHandler: [app.authenticate] }, async (request) => {
     const [user, permissions] = await Promise.all([
-      pool.query(`SELECT id, full_name, email, phone FROM gcims.users WHERE id = $1`, [request.gcims.userId]),
-      pool.query(
+      db.query(`SELECT id, full_name, email, phone FROM gcims.users WHERE id = $1`, [request.gcims.userId]),
+      db.query(
         `SELECT COALESCE(array_agg(permission_code ORDER BY permission_code),'{}') AS codes
            FROM (
              SELECT DISTINCT p.code AS permission_code
