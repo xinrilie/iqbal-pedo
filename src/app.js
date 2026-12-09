@@ -5,7 +5,7 @@ import helmet from '@fastify/helmet';
 import jwt from '@fastify/jwt';
 import rateLimit from '@fastify/rate-limit';
 import { config } from './config.js';
-import { pool } from './lib/db.js';
+import { db } from './lib/db.js';
 import { AppError } from './lib/errors.js';
 import { registerAuth } from './auth.js';
 import { authRoutes } from './routes/auth.js';
@@ -71,12 +71,6 @@ export async function buildApp() {
         error: { code: 'BAD_REQUEST', message: 'Request tidak valid.', request_id: request.id, details: error.validation }
       });
     }
-    if (error?.code === '23505') {
-      return reply.code(409).send({ error: { code: 'DUPLICATE_RESOURCE', message: 'Data dengan identitas yang sama sudah ada.', request_id: request.id, details: [] } });
-    }
-    if (error?.code === '23503' || error?.code === '23514') {
-      return reply.code(422).send({ error: { code: 'DATA_INTEGRITY_VIOLATION', message: 'Operasi melanggar aturan integritas data.', request_id: request.id, details: [] } });
-    }
     request.log.error({ security_event: 'http.unhandled_error', err: error }, 'Unhandled request error');
     return reply.code(500).send({
       error: { code: 'INTERNAL_ERROR', message: 'Terjadi kesalahan internal.', request_id: request.id, details: [] }
@@ -84,29 +78,12 @@ export async function buildApp() {
   });
 
   app.get('/health/live', async () => ({ status: 'ok', service: 'gcims-backend' }));
-  app.get('/health/ready', async (request, reply) => {
+  app.get('/health/ready', async () => {
     try {
-      const result = await pool.query(
-        `SELECT current_database() AS database_name,
-                to_regnamespace('gcims') IS NOT NULL AS gcims_schema_available,
-                EXISTS (
-                  SELECT 1 FROM information_schema.columns
-                   WHERE table_schema='gcims' AND table_name='users' AND column_name='auth_token_version'
-                ) AS auth_session_migration_available`
-      );
-      if (!result.rows[0].gcims_schema_available) {
-        request.log.error({ security_event: 'health.schema_unavailable', database: result.rows[0].database_name }, 'Readiness check failed: GCIMS schema is unavailable');
-        alertSecurityEvent(request, 'health.schema_unavailable', { database: result.rows[0].database_name });
-        return reply.code(503).send({ status: 'not_ready', database: result.rows[0].database_name, schema: 'unavailable' });
-      }
-      if (!result.rows[0].auth_session_migration_available) {
-        request.log.error({ security_event: 'health.migration_unavailable', database: result.rows[0].database_name, migration: '0012_auth_session_revocation' }, 'Readiness check failed: required auth migration is unavailable');
-        alertSecurityEvent(request, 'health.migration_unavailable', { database: result.rows[0].database_name, migration: '0012_auth_session_revocation' });
-        return reply.code(503).send({ status: 'not_ready', database: result.rows[0].database_name, schema: 'gcims', migration: '0012_auth_session_revocation' });
-      }
-      return { status: 'ready', database: result.rows[0].database_name, schema: 'gcims' };
+      db.prepare('SELECT 1 AS ok').get();
+      return { status: 'ready', database: 'sqlite', service: 'gcims-backend' };
     } catch (error) {
-      request.log.error({ security_event: 'health.database_unavailable', error_code: error.code ?? 'UNKNOWN' }, 'Readiness check failed: database query was unsuccessful');
+      request.log.error({ security_event: 'health.database_unavailable', error_code: error.code ?? 'UNKNOWN' }, 'Readiness check failed');
       alertSecurityEvent(request, 'health.database_unavailable', { error_code: error.code ?? 'UNKNOWN' });
       return reply.code(503).send({ status: 'not_ready', database: 'unavailable' });
     }
@@ -124,7 +101,7 @@ export async function buildApp() {
   await app.register(stocktakeRoutes, { prefix: '/api/v1' });
 
   app.addHook('onClose', async () => {
-    await pool.end();
+    db.close();
   });
   return app;
 }
