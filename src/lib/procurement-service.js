@@ -191,7 +191,7 @@ async function loadPurchaseOrder(client, { companyId, outletId, poId, forUpdate 
 }
 
 export async function getPurchaseOrder({ companyId, outletId, poId }) {
-  const po = await loadPurchaseOrder(pool, { companyId, outletId, poId });
+  const po = await loadPurchaseOrder(db, { companyId, outletId, poId });
   const lines = await db.query(
     `SELECT poi.*,i.sku,u.code AS purchase_uom_code,u.name AS purchase_uom_name,
             COALESCE(received.received_qty,0)::numeric(18,6)::text AS quantity_received_purchase_uom,

@@ -4,10 +4,33 @@ import { db } from './lib/db.js';
 import { forbidden, unauthorized } from './lib/errors.js';
 import { config } from './config.js';
 import { csrfTokenMatches, extractAccessToken } from './lib/session-cookie.js';
+import { isBcryptPasswordLengthValid } from './lib/auth-input.js';
 
-// Compared against when no account matches, so unknown usernames take as long as wrong passwords.
-// Cost 12 must match the cost used when storing real password hashes.
+const DUMMY_PIN_HASH = bcrypt.hashSync(randomBytes(16).toString('hex'), 12);
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync(randomBytes(16).toString('hex'), 12);
+
+const PERMISSIONS_BY_ROLE = {
+  admin: [
+    'pos.catalog.read','pos.order.create','pos.order.read','pos.order.update',
+    'pos.payment.create','pos.payment.read','pos.payment.cancel','pos.receipt.read',
+    'pos.shift.read','pos.shift.write','pos.cash_drawer.write',
+    'kds.ticket.read','kds.ticket.update',
+    'admin.inventory.read','admin.inventory.update',
+    'admin.menu.read','admin.menu.update','admin.dashboard.read',
+    'procurement.supplier.read','procurement.supplier.write',
+    'procurement.catalog.read','procurement.catalog.write',
+    'procurement.po.read','procurement.po.create','procurement.po.submit',
+    'procurement.po.approve','procurement.po.send','procurement.po.cancel','procurement.po.close',
+    'procurement.receipt.read','procurement.receipt.create','procurement.receipt.submit',
+    'procurement.receipt.approve','procurement.receipt.post'
+  ],
+  kasir: [
+    'pos.catalog.read','pos.order.create','pos.order.read','pos.order.update',
+    'pos.payment.create','pos.payment.read','pos.payment.cancel','pos.receipt.read',
+    'pos.shift.read','pos.shift.write','pos.cash_drawer.write',
+    'kds.ticket.read'
+  ]
+};
 
 export async function registerAuth(app) {
   app.decorateRequest('gcims', null);
@@ -17,22 +40,19 @@ export async function registerAuth(app) {
     } catch {
       throw unauthorized('Token akses tidak valid atau kedaluwarsa.');
     }
-    const { sub, company_id: companyId, outlet_id: outletId, token_version: tokenVersion } = request.user ?? {};
-    if (!sub || !companyId || !outletId) throw unauthorized('Token tidak memiliki scope perusahaan/outlet.');
-    const active = await db.query(
-      `SELECT u.auth_token_version
-         FROM gcims.users u
-         JOIN gcims.company_memberships cm ON cm.user_id = u.id AND cm.company_id = $2
-         JOIN gcims.companies c ON c.id = cm.company_id AND c.is_active = TRUE
-         JOIN gcims.outlets o ON o.company_id = cm.company_id AND o.id = $3
-        WHERE u.id = $1 AND u.is_active = TRUE
-          AND cm.membership_status = 'active' AND o.is_active = TRUE`,
-      [sub, companyId, outletId]
-    );
-    if (!active.rowCount) throw unauthorized('Akun, membership, atau outlet sudah tidak aktif.');
-    if (!Number.isSafeInteger(tokenVersion) || tokenVersion !== active.rows[0].auth_token_version) {
-      throw unauthorized('Sesi sudah dicabut. Silakan masuk kembali.');
-    }
+    const { sub: userId, role, token_version: tokenVersion } = request.user ?? {};
+    if (!userId || !role) throw unauthorized('Token tidak memiliki informasi user.');
+
+    const row = db.prepare(`
+      SELECT u.is_active AS user_is_active, c.is_active AS company_is_active
+      FROM gcims.users u
+      JOIN gcims.company_memberships cm ON cm.user_id = u.id AND cm.membership_status = 'active'
+      JOIN gcims.companies c ON c.id = cm.company_id AND c.is_active = TRUE
+      WHERE u.id = ?
+    `).get(userId);
+    if (!row || !row.user_is_active || !row.company_is_active) throw unauthorized('Akun sudah tidak aktif.');
+    if (!Number.isSafeInteger(tokenVersion)) throw unauthorized('Sesi tidak valid. Silakan masuk kembali.');
+
     const unsafeMethod = !['GET', 'HEAD', 'OPTIONS'].includes(request.method);
     if (unsafeMethod) {
       const fetchSite = request.headers['sec-fetch-site'];
@@ -47,65 +67,65 @@ export async function registerAuth(app) {
         throw forbidden('Token CSRF tidak valid atau sudah kedaluwarsa.');
       }
     }
-    request.gcims = { userId: sub, companyId, outletId, csrfToken: request.user?.csrf_token };
+    request.gcims = { userId, role, csrfToken: request.user?.csrf_token };
   });
 
   app.decorate('requirePermission', function requirePermission(permissionCode) {
     return async function permissionGuard(request) {
       if (!request.gcims) throw unauthorized();
-      const result = await db.query(
-        `SELECT 1
-           FROM gcims.company_memberships cm
-           JOIN gcims.user_role_assignments ura
-             ON ura.company_id = cm.company_id AND ura.user_id = cm.user_id
-           JOIN gcims.roles r ON r.company_id = ura.company_id AND r.id = ura.role_id
-           JOIN gcims.role_permissions rp ON rp.role_id = r.id
-           JOIN gcims.permissions p ON p.id = rp.permission_id
-          WHERE cm.company_id = $1 AND cm.user_id = $2
-            AND cm.membership_status = 'active'
-            AND ((r.scope = 'company' AND ura.outlet_id IS NULL) OR (r.scope = 'outlet' AND ura.outlet_id = $3))
-            AND p.code = $4
-          LIMIT 1`,
-        [request.gcims.companyId, request.gcims.userId, request.gcims.outletId, permissionCode]
-      );
-      if (!result.rowCount) throw forbidden(`Permission '${permissionCode}' tidak tersedia untuk akun/outlet ini.`);
+      const allowed = PERMISSIONS_BY_ROLE[request.gcims.role] ?? [];
+      if (!allowed.includes(permissionCode)) {
+        throw forbidden(`Permission '${permissionCode}' tidak tersedia untuk role '${request.gcims.role}'.`);
+      }
     };
   });
 }
 
-export async function loginWithPassword({ username, email, password, companyId, outletId }) {
-  const identifier = username ?? email;
-  const scopedLogin = Boolean(companyId && outletId);
-  const result = await db.query(
-    `SELECT DISTINCT u.id, u.full_name, u.email, u.password_hash, u.auth_token_version,
-            c.id AS company_id, o.id AS outlet_id
-       FROM gcims.users u
-       JOIN gcims.company_memberships cm ON cm.user_id = u.id
-       JOIN gcims.companies c ON c.id = cm.company_id AND c.is_active = TRUE
-       JOIN gcims.outlets o ON o.company_id = cm.company_id AND o.is_active = TRUE
-       JOIN gcims.user_role_assignments ura
-         ON ura.company_id = cm.company_id AND ura.user_id = cm.user_id
-        AND (ura.outlet_id IS NULL OR ura.outlet_id = o.id)
-       JOIN gcims.roles r ON r.company_id = ura.company_id AND r.id = ura.role_id
-      WHERE (lower(u.email) = lower($1)
-          OR (NOT $4::boolean AND lower(split_part(u.email, '@', 1)) = lower($1)))
-        AND u.is_active = TRUE AND cm.membership_status = 'active'
-        AND ((r.scope = 'company' AND ura.outlet_id IS NULL) OR (r.scope = 'outlet' AND ura.outlet_id = o.id))
-        AND (($4::boolean AND c.id = $2::uuid AND o.id = $3::uuid)
-          OR (NOT $4::boolean AND c.code = $5 AND o.code = $6))`,
-    [identifier, companyId ?? null, outletId ?? null, scopedLogin,
-      config.GCIMS_DEFAULT_COMPANY_CODE, config.GCIMS_DEFAULT_OUTLET_CODE]
-  );
-  if (!result.rowCount) await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
-  const matchingUsers = [];
-  for (const row of result.rows) {
-    if (row.password_hash && await bcrypt.compare(password, row.password_hash)) matchingUsers.push(row);
+export async function loginWithPin({ pin }) {
+  const row = db.prepare('SELECT id, full_name, role, pin_hash FROM users WHERE is_active = 1').all();
+  if (!row.length) await bcrypt.compare(pin, DUMMY_PIN_HASH);
+
+  const matching = [];
+  for (const candidate of row) {
+    if (candidate.pin_hash && await bcrypt.compare(pin, candidate.pin_hash)) {
+      matching.push(candidate);
+      if (matching.length > 1) break;
+    }
   }
-  if (matchingUsers.length !== 1) throw unauthorized('Username/email atau password tidak valid.');
-  const user = matchingUsers[0];
+  if (matching.length !== 1) throw unauthorized('PIN tidak valid.');
+  const user = matching[0];
   return {
-    id: user.id, full_name: user.full_name, email: user.email,
-    company_id: user.company_id, outlet_id: user.outlet_id,
-    auth_token_version: user.auth_token_version
+    id: user.id, full_name: user.full_name, role: user.role
+  };
+}
+
+export async function loginWithPassword({ username, password }) {
+  if (!isBcryptPasswordLengthValid(password)) {
+    throw unauthorized('Username atau password tidak valid.');
+  }
+  const row = db.prepare(
+    `SELECT u.id, u.full_name, u.role, u.password_hash
+     FROM gcims.users u
+     JOIN gcims.company_memberships cm ON cm.user_id = u.id AND cm.membership_status = 'active'
+     JOIN gcims.companies c ON c.id = cm.company_id AND c.is_active = TRUE
+     WHERE u.is_active = 1 AND (split_part(u.email, '@', 1) = ? OR u.email = ?)`
+  ).all(username, username);
+
+  if (!row.length) {
+    await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
+    throw unauthorized('Username atau password tidak valid.');
+  }
+
+  const matching = [];
+  for (const candidate of row) {
+    if (candidate.password_hash && await bcrypt.compare(password, candidate.password_hash)) {
+      matching.push(candidate);
+      if (matching.length > 1) break;
+    }
+  }
+  if (matching.length !== 1) throw unauthorized('Username atau password tidak valid.');
+  const user = matching[0];
+  return {
+    id: user.id, full_name: user.full_name, role: user.role
   };
 }

@@ -1,9 +1,8 @@
 export function accessTokenClaims(user, csrfToken) {
   return {
     payload: {
-      company_id: user.company_id,
-      outlet_id: user.outlet_id,
-      token_version: user.auth_token_version,
+      role: user.role,
+      token_version: Number(user.auth_token_version) ?? 1,
       csrf_token: csrfToken
     },
     options: { sub: user.id }

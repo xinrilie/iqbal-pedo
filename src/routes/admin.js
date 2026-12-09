@@ -193,7 +193,7 @@ export async function adminRoutes(app) {
       });
       return reply.code(201).send({ menu: created });
     } catch (error) {
-      if (error.code === '23505') throw conflict('MENU_CODE_EXISTS', 'Kode menu tersebut sudah digunakan.');
+      if (error.code === 'SQLITE_CONSTRAINT_UNIQUE' || error.code === '23505') throw conflict('MENU_CODE_EXISTS', 'Kode menu tersebut sudah digunakan.');
       throw error;
     }
   });

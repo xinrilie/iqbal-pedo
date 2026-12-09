@@ -1,4 +1,5 @@
 import { withTransaction, db } from './db.js';
+import { config } from '../config.js';
 import { badRequest, conflict, notFound, unprocessable, notImplemented } from './errors.js';
 import { makeDocumentNumber } from './ids.js';
 import { safeInteger } from './money.js';
@@ -17,9 +18,9 @@ export async function createCashPayment({ companyId, outletId, orderId, userId, 
   }
   const hash = paymentRequestFingerprint({ companyId, outletId, orderId, body });
   const result = await withTransaction(async (client) => {
-    const database = await client.query('SELECT current_database() AS name');
-    if (database.rows[0]?.name !== 'db_gcims_test') {
-      throw notImplemented('TEST_DATABASE_REQUIRED', 'Pembayaran test-only hanya boleh dijalankan pada database db_gcims_test.');
+    const databasePath = config.DB_PATH ?? './db/gcims_offline.db';
+    if (!databasePath.includes('db_gcims_test')) {
+      throw notImplemented('TEST_DATABASE_REQUIRED', 'Pembayaran test-only hanya boleh dijalankan pada database uji (db_gcims_test).');
     }
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`payment:${companyId}:${idempotencyKey}`]);
     const existing = await client.query(

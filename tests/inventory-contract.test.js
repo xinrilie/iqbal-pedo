@@ -48,7 +48,7 @@ test('cash payment reserves, consumes stock, and confirms order in the same tran
   assert.ok(confirmAt > consumeAt);
   assert.ok(ticketAt > confirmAt);
   assert.match(payment, /PAYMENT_RUNTIME_VALIDATION_REQUIRED/);
-  assert.match(payment, /database\.rows\[0\]\?\.name !== 'db_gcims_test'/);
+  assert.match(payment, /!databasePath.includes\('db_gcims_test'\)/);
 });
 
 

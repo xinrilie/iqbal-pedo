@@ -5,7 +5,7 @@ import helmet from '@fastify/helmet';
 import jwt from '@fastify/jwt';
 import rateLimit from '@fastify/rate-limit';
 import { config } from './config.js';
-import { db } from './lib/db.js';
+import { initDatabase, db } from './lib/db.js';
 import { AppError } from './lib/errors.js';
 import { registerAuth } from './auth.js';
 import { authRoutes } from './routes/auth.js';
@@ -21,6 +21,8 @@ import { stocktakeRoutes } from './routes/stocktakes.js';
 import { alertSecurityEvent } from './lib/alerting.js';
 
 export async function buildApp() {
+  await initDatabase();
+
   const app = Fastify({
     logger: {
       level: config.LOG_LEVEL,
@@ -78,7 +80,7 @@ export async function buildApp() {
   });
 
   app.get('/health/live', async () => ({ status: 'ok', service: 'gcims-backend' }));
-  app.get('/health/ready', async () => {
+  app.get('/health/ready', async (request, reply) => {
     try {
       db.prepare('SELECT 1 AS ok').get();
       return { status: 'ready', database: 'sqlite', service: 'gcims-backend' };

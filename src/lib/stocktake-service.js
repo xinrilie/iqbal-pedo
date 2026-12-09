@@ -136,7 +136,7 @@ async function getStocktakeWithClient(client, { companyId, outletId, stocktakeId
 }
 
 export async function getStocktake({ companyId, outletId, stocktakeId }) {
-  return getStocktakeWithClient(pool, { companyId, outletId, stocktakeId });
+  return getStocktakeWithClient(db, { companyId, outletId, stocktakeId });
 }
 
 export async function countStocktakeLine({ companyId, outletId, stocktakeId, lineId, userId, countedQty, reasonCode, notes }) {

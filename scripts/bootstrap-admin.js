@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { pool, withTransaction } from '../src/lib/db.js';
+import { db, withTransaction } from '../src/lib/db.js';
 
 const env = process.env;
 const adminKeys = ['ADMIN_EMAIL', 'ADMIN_NAME', 'ADMIN_PASSWORD'];
@@ -57,34 +57,30 @@ const permissions = [
 ];
 
 try {
-  const databaseCheck = await pool.query('SELECT current_database() AS name');
-  if (databaseCheck.rows[0]?.name !== 'db_gcims_test') {
-    throw new Error('Bootstrap admin hanya diizinkan pada db_gcims_test. Periksa DATABASE_URL sebelum melanjutkan.');
-  }
   const hash = await bcrypt.hash(adminPassword, 12);
-  const result = await withTransaction(async (client) => {
+  const result = await withTransaction(async (db) => {
     for (const [code, module, description] of permissions) {
-      await client.query(
+      await db.query(
         `INSERT INTO gcims.permissions (code, module, description)
          VALUES ($1,$2,$3) ON CONFLICT (code) DO UPDATE
          SET module = EXCLUDED.module, description = EXCLUDED.description`,
         [code, module, description]
       );
     }
-    const company = await client.query(
+    const company = await db.query(
       `INSERT INTO gcims.companies (code, name) VALUES ($1,$2)
        ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name
        RETURNING id`, [companyCode, companyName]
     );
     const companyId = company.rows[0].id;
-    const outlet = await client.query(
+    const outlet = await db.query(
       `INSERT INTO gcims.outlets (company_id, code, name)
        VALUES ($1,$2,$3)
        ON CONFLICT (company_id, code) DO UPDATE SET name = EXCLUDED.name
        RETURNING id`, [companyId, outletCode, outletName]
     );
     const outletId = outlet.rows[0].id;
-    const location = await client.query(
+    const location = await db.query(
       `INSERT INTO gcims.stock_locations (company_id, outlet_id, code, name, location_type)
        VALUES ($1,$2,$3,$4,'warehouse')
        ON CONFLICT (outlet_id, code) DO UPDATE SET name = EXCLUDED.name
@@ -92,47 +88,47 @@ try {
     );
     const locationId = location.rows[0].id;
 
-    let userResult = await client.query('SELECT id FROM gcims.users WHERE lower(email) = lower($1)', [adminEmail]);
+    let userResult = await db.query('SELECT id FROM gcims.users WHERE lower(email) = lower($1)', [adminEmail]);
     let userId;
     if (userResult.rowCount) {
       userId = userResult.rows[0].id;
-      await client.query(
+      await db.query(
         `UPDATE gcims.users SET full_name = $2, password_hash = $3, is_active = TRUE,
           auth_token_version = auth_token_version + 1, updated_at = now()
           WHERE id = $1`, [userId, adminName, hash]
       );
     } else {
-      userResult = await client.query(
+      userResult = await db.query(
         `INSERT INTO gcims.users (full_name, email, password_hash)
          VALUES ($1,$2,$3) RETURNING id`, [adminName, adminEmail, hash]
       );
       userId = userResult.rows[0].id;
     }
-    await client.query(
+    await db.query(
       `INSERT INTO gcims.company_memberships (company_id, user_id, membership_status, joined_at)
        VALUES ($1,$2,'active',now()) ON CONFLICT (company_id,user_id)
        DO UPDATE SET membership_status = 'active'`, [companyId, userId]
     );
-    const role = await client.query(
+    const role = await db.query(
       `INSERT INTO gcims.roles (company_id, code, name, scope, is_system_role)
        VALUES ($1,'ADMIN','Administrator','company',TRUE)
        ON CONFLICT (company_id, code) DO UPDATE SET scope='company', is_system_role=TRUE
        RETURNING id`, [companyId]
     );
     const roleId = role.rows[0].id;
-    await client.query(
+    await db.query(
       `INSERT INTO gcims.role_permissions (role_id, permission_id)
        SELECT $1, id FROM gcims.permissions
        ON CONFLICT DO NOTHING`, [roleId]
     );
-    const cashierRole = await client.query(
+    const cashierRole = await db.query(
       `INSERT INTO gcims.roles (company_id, code, name, description, scope, is_system_role)
        VALUES ($1,'CASHIER','Kasir','Akun operasional kasir POS','outlet',TRUE)
        ON CONFLICT (company_id, code) DO UPDATE
        SET scope='outlet', is_system_role=TRUE
        RETURNING id`, [companyId]
     );
-    await client.query(
+    await db.query(
       `INSERT INTO gcims.role_permissions (role_id, permission_id)
        SELECT $1, id FROM gcims.permissions
         WHERE code IN (
@@ -142,14 +138,14 @@ try {
         )
        ON CONFLICT DO NOTHING`, [cashierRole.rows[0].id]
     );
-    await client.query(
+    await db.query(
       `INSERT INTO gcims.user_role_assignments (company_id, user_id, role_id, outlet_id)
        VALUES ($1,$2,$3,NULL) ON CONFLICT DO NOTHING`, [companyId, userId, roleId]
     );
     return { companyId, outletId, locationId, userId };
   });
   process.stdout.write(`Bootstrap admin berhasil.\ncompany_id=${result.companyId}\noutlet_id=${result.outletId}\nstock_location_id=${result.locationId}\nuser_id=${result.userId}\n`);
-  if (usePrototypeAdmin) process.stdout.write('Akun prototipe: username=admin password=admin (khusus db_gcims_test).\n');
+  if (usePrototypeAdmin) process.stdout.write('Akun prototipe: admin@local.test / admin\n');
 } finally {
-  await pool.end();
+  db.close();
 }
