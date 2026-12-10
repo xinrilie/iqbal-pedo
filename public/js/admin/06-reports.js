@@ -31,7 +31,9 @@ async function loadSales(){
       renderMetric('Transaksi lunas',summary.transaction_count,'Pembayaran berhasil'),
       renderMetric('Total pembayaran',formatMoney(summary.paid_amount),'Nilai pembayaran sukses'),
       renderMetric('Tunai diterima',formatMoney(summary.cash_received_amount),'Termasuk uang kembalian'),
-      renderMetric('Kembalian',formatMoney(summary.cash_change_amount),'Diberikan ke pelanggan')
+      renderMetric('Kembalian',formatMoney(summary.cash_change_amount),'Diberikan ke pelanggan'),
+      renderMetric('Pengeluaran',formatMoney(summary.expenses_amount),'Pada rentang terpilih'),
+      renderMetric('Bersih',formatMoney(summary.net_amount),'Pembayaran dikurangi pengeluaran')
     ].join('');
     body.innerHTML=result.data.length?result.data.map((row)=>`<tr>
       <td>${escapeHtml(new Date(row.confirmed_at).toLocaleString('id-ID'))}</td>
@@ -43,6 +45,20 @@ async function loadSales(){
     </tr>`).join(''):'<tr><td colspan="7" class="table-empty">Tidak ada pembayaran pada rentang ini.</td></tr>';
     $('#error-banner').classList.add('hidden');
   }catch(error){body.innerHTML=`<tr><td colspan="7" class="table-empty">${escapeHtml(error.message)}</td></tr>`;}
+}
+async function loadExpenses(){
+  const body=$('#expenses-body');if(!body)return;body.innerHTML='<tr><td colspan="6" class="table-empty">Memuat pengeluaran…</td></tr>';
+  try{
+    const result=await request(`/admin/expenses?${queryFromForm($('#expenses-filter'))}`);
+    $('#expenses-range-label').textContent=`${result.from} sampai ${result.to}`;
+    $('#expenses-row-count').textContent=`${result.data.length} catatan`;
+    $('#expenses-metrics').innerHTML=[
+      renderMetric('Total pengeluaran',formatMoney(result.total_amount),'Pada rentang terpilih'),
+      renderMetric('Jumlah catatan',result.data.length,'Pengeluaran tercatat')
+    ].join('');
+    body.innerHTML=result.data.length?result.data.map((r)=>`<tr><td>${escapeHtml(r.expense_date)}</td><td><strong>${escapeHtml(r.category)}</strong></td><td><strong>${formatMoney(r.amount)}</strong></td><td>${escapeHtml(r.note||'—')}</td><td>${escapeHtml(r.recorded_by||'—')}</td><td><button type="button" class="small-button danger-button" data-expense-delete="${escapeHtml(r.id)}">Hapus</button></td></tr>`).join(''):'<tr><td colspan="6" class="table-empty">Belum ada pengeluaran pada rentang ini.</td></tr>';
+    $('#error-banner').classList.add('hidden');
+  }catch(error){body.innerHTML=`<tr><td colspan="6" class="table-empty">${escapeHtml(error.message)}</td></tr>`;}
 }
 async function loadShifts(){const body=$('#shift-body');body.innerHTML='<tr><td colspan="12" class="table-empty">Memuat rekap shift…</td></tr>';try{const p=queryFromForm($('#shift-filter'));const result=await request(`/admin/shifts?${p}`);const s=result.summary;$('#shift-range-label').textContent=`${result.from} sampai ${result.to}`;$('#shift-row-count').textContent=`${result.data.length} shift`;$('#shift-metrics').innerHTML=[renderMetric('Jumlah shift',s.total,'Pada rentang terpilih'),renderMetric('Masih terbuka',s.open,'Belum direkonsiliasi'),renderMetric('Sudah ditutup',s.closed,'Kasir menyelesaikan shift'),renderMetric('Total selisih',formatMoney(s.total_variance),'Akumulasi shift yang ditutup')].join('');body.innerHTML=result.data.length?result.data.map((r)=>`<tr><td><strong>${escapeHtml(r.cashier_name)}</strong></td><td><span class="stock-pill ${r.status==='open'?'low':''}">${r.status==='open'?'Terbuka':'Ditutup'}</span></td><td>${escapeHtml(new Date(r.opened_at).toLocaleString('id-ID'))}</td><td>${r.closed_at?escapeHtml(new Date(r.closed_at).toLocaleString('id-ID')):'—'}</td><td>${formatMoney(r.opening_cash_amount)}</td><td>${formatMoney(r.cash_in_amount)}</td><td>${formatMoney(r.cash_out_amount)}</td><td>${formatMoney(r.cash_sales_amount)}</td><td>${formatMoney(r.expected_cash_amount)}</td><td>${r.closing_cash_amount==null?'—':formatMoney(r.closing_cash_amount)}</td><td>${r.variance_amount==null?'—':`<strong>${formatMoney(r.variance_amount)}</strong>`}</td><td class="shift-note-cell">${r.closing_note?escapeHtml(r.closing_note):'—'}</td></tr>`).join(''):'<tr><td colspan="12" class="table-empty">Belum ada shift pada rentang ini.</td></tr>';$('#error-banner').classList.add('hidden');}catch(error){body.innerHTML=`<tr><td colspan="12" class="table-empty">${escapeHtml(error.message)}</td></tr>`;}}
 async function loadDashboard(){

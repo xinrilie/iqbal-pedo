@@ -45,6 +45,11 @@ export async function buildApp() {
   });
   await app.register(rateLimit, { global: true, max: 150, timeWindow: '1 minute' });
   await app.register(jwt, { secret: config.JWT_SECRET });
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_request, body, done) => {
+    if (!body) return done(null, {});
+    try { return done(null, JSON.parse(body)); }
+    catch (error) { error.statusCode = 400; return done(error); }
+  });
   await registerAuth(app);
 
   app.setErrorHandler((error, request, reply) => {
@@ -67,6 +72,11 @@ export async function buildApp() {
       }, 'Request rate limit reached');
       alertSecurityEvent(request, 'http.rate_limited', { method: request.method, route: request.routeOptions?.url ?? 'unknown' });
       return reply.code(429).send({ error: { code: 'RATE_LIMITED', message: 'Terlalu banyak request. Coba lagi beberapa saat.', request_id: request.id, details: [] } });
+    }
+    if (error?.statusCode === 400) {
+      return reply.code(400).send({
+        error: { code: 'BAD_REQUEST', message: 'Payload tidak valid.', request_id: request.id, details: [] }
+      });
     }
     if (error?.validation) {
       return reply.code(400).send({

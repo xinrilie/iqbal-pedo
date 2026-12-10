@@ -8,7 +8,9 @@ function renderDashboard(data){
     renderMetric('Penjualan hari ini',formatMoney(data.gross_sales_amount),'Dari pembayaran sukses'),
     renderMetric('Transaksi selesai',data.completed_transactions,'Pesanan lunas hari ini'),
     renderMetric('Item di bawah minimum',`${data.low_stock_items} item`,data.low_stock_items?'Perlu ditinjau':'Tidak ada item kritis'),
-    renderMetric('Lokasi stok aktif',data.active_stock_locations,'Gudang, bar, atau area penyimpanan')
+    renderMetric('Lokasi stok aktif',data.active_stock_locations,'Gudang, bar, atau area penyimpanan'),
+    renderMetric('Pengeluaran hari ini',formatMoney(data.expenses_today_amount),'Di luar pembelian stok PO/GR'),
+    renderMetric('Bersih hari ini',formatMoney(data.net_today_amount),'Penjualan dikurangi pengeluaran')
   ].join('');
   const rows=data.low_stock_list??[];
   $('#low-stock-body').innerHTML=rows.length?rows.map((item)=>`<tr><td><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.sku)}</small></td><td>${formatQty(item.on_hand_qty_base)} ${escapeHtml(item.base_uom_code)}</td><td>${formatQty(item.minimum_stock_base)} ${escapeHtml(item.base_uom_code)}</td><td><span class="stock-pill low">Di bawah minimum</span></td></tr>`).join(''):'<tr><td colspan="4" class="table-empty">Belum ada item di bawah minimum.</td></tr>';

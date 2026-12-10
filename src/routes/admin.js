@@ -34,6 +34,15 @@ const CashierCreate = z.object({
   pin: z.string().regex(/^\d{6}$/).optional()
 });
 const CashierPin = z.object({ pin: z.string().regex(/^\d{6}$/) });
+const ExpenseCreate = z.object({
+  expense_date: DateOnly,
+  category: z.string().trim().min(1).max(60),
+  amount: z.number().int().positive(),
+  note: z.string().trim().max(240).nullable().optional()
+});
+const ExpenseUpdate = ExpenseCreate.partial().superRefine((value, ctx) => {
+  if (!Object.keys(value).length) ctx.addIssue({ code: 'custom', message: 'Tidak ada field yang diubah.' });
+});
 const CashierStatus = z.object({ is_active: z.boolean() });
 const CashierPassword = z.object({ password: z.string().min(6).max(200).refine(isBcryptPasswordLengthValid, 'Password maksimal 72 byte.') });
 const AdminCreate = CashierCreate;
@@ -522,6 +531,83 @@ export async function adminRoutes(app) {
     return { ok: true };
   });
 
+  app.get('/admin/expenses', { preHandler: [app.authenticate, app.requirePermission('admin.sales.read')] }, async (request) => {
+    const parsed = ReportFilters.safeParse(request.query);
+    if (!parsed.success) throw badRequest('Parameter pengeluaran tidak valid.', parsed.error.issues);
+    const { companyId, outletId } = request.gcims;
+    const range = await reportRange(companyId, outletId, parsed.data);
+    const result = await db.query(
+      `SELECT e.id,e.expense_date,e.category,e.amount,e.note,e.created_at,u.full_name AS recorded_by
+         FROM gcims.expenses e LEFT JOIN gcims.users u ON u.id = e.user_id
+        WHERE e.company_id = $1 AND e.outlet_id = $2 AND e.expense_date BETWEEN $3 AND $4
+        ORDER BY e.expense_date DESC, e.created_at DESC, e.id DESC LIMIT 500`,
+      [companyId, outletId, range.from, range.to]);
+    const total = result.rows.reduce((sum, row) => sum + Number(row.amount), 0);
+    return { from: range.from, to: range.to, total_amount: total, data: result.rows.map((row) => ({ ...row, amount: Number(row.amount) })) };
+  });
+
+  app.post('/admin/expenses', { preHandler: [app.authenticate, app.requirePermission('admin.expenses.write')] }, async (request, reply) => {
+    const parsed = ExpenseCreate.safeParse(request.body);
+    if (!parsed.success) throw badRequest('Data pengeluaran tidak valid.', parsed.error.issues);
+    const { companyId, outletId, userId } = request.gcims;
+    const created = await withTransaction(async (client) => {
+      const row = await client.query(
+        `INSERT INTO gcims.expenses (company_id,outlet_id,user_id,expense_date,category,amount,note)
+         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+        [companyId, outletId, userId, parsed.data.expense_date, parsed.data.category, parsed.data.amount, parsed.data.note ?? null]);
+      const expense = row.rows[0];
+      await client.query(
+        `INSERT INTO gcims.audit_logs (company_id,outlet_id,actor_user_id,action,entity_type,entity_id,after_data)
+         VALUES ($1,$2,$3,'admin.expense.created','expense',$4,jsonb_build_object('amount',$5::bigint,'category',$6::text,'expense_date',$7::text))`,
+        [companyId, outletId, userId, expense.id, expense.amount, expense.category, expense.expense_date]);
+      return expense;
+    });
+    return reply.code(201).send({ expense: { ...created, amount: Number(created.amount) } });
+  });
+
+  app.patch('/admin/expenses/:expenseId', { preHandler: [app.authenticate, app.requirePermission('admin.expenses.write')] }, async (request) => {
+    const parsed = ExpenseUpdate.safeParse(request.body);
+    if (!parsed.success) throw badRequest('Data pengeluaran tidak valid.', parsed.error.issues);
+    const { companyId, outletId, userId } = request.gcims;
+    return withTransaction(async (client) => {
+      const fields = [];
+      const params = [];
+      let idx = 4;
+      for (const [column, value] of Object.entries(parsed.data)) {
+        if (value !== undefined) { fields.push(`${column}=$${idx}`); params.push(value); idx += 1; }
+      }
+      const row = await client.query(
+        `UPDATE gcims.expenses SET ${fields.join(', ')}, updated_at = now()
+          WHERE company_id = $1 AND outlet_id = $2 AND id = $3 RETURNING *`,
+        [companyId, outletId, request.params.expenseId, ...params]);
+      if (!row.rowCount) throw notFound('Pengeluaran tidak ditemukan.');
+      const expense = row.rows[0];
+      await client.query(
+        `INSERT INTO gcims.audit_logs (company_id,outlet_id,actor_user_id,action,entity_type,entity_id,after_data)
+         VALUES ($1,$2,$3,'admin.expense.updated','expense',$4,jsonb_build_object('amount',$5::bigint,'category',$6::text,'expense_date',$7::text))`,
+        [companyId, outletId, userId, expense.id, expense.amount, expense.category, expense.expense_date]);
+      return { expense: { ...expense, amount: Number(expense.amount) } };
+    });
+  });
+
+  app.delete('/admin/expenses/:expenseId', { preHandler: [app.authenticate, app.requirePermission('admin.expenses.write')] }, async (request) => {
+    const { companyId, outletId, userId } = request.gcims;
+    return withTransaction(async (client) => {
+      const existing = await client.query(
+        `SELECT * FROM gcims.expenses WHERE company_id = $1 AND outlet_id = $2 AND id = $3 FOR UPDATE`,
+        [companyId, outletId, request.params.expenseId]);
+      if (!existing.rowCount) throw notFound('Pengeluaran tidak ditemukan.');
+      const expense = existing.rows[0];
+      await client.query('DELETE FROM gcims.expenses WHERE company_id = $1 AND outlet_id = $2 AND id = $3',
+        [companyId, outletId, expense.id]);
+      await client.query(
+        `INSERT INTO gcims.audit_logs (company_id,outlet_id,actor_user_id,action,entity_type,entity_id,after_data)
+         VALUES ($1,$2,$3,'admin.expense.deleted','expense',$4,jsonb_build_object('amount',$5::bigint,'category',$6::text,'expense_date',$7::text))`,
+        [companyId, outletId, userId, expense.id, expense.amount, expense.category, expense.expense_date]);
+      return { ok: true };
+    });
+  });
+
   app.get('/admin/sales', { preHandler: [app.authenticate, app.requirePermission('admin.sales.read')] }, async (request) => {
     const parsed = ReportQuery.safeParse(request.query);
     if (!parsed.success) throw badRequest('Parameter laporan penjualan tidak valid.', parsed.error.issues);
@@ -533,7 +619,8 @@ export async function adminRoutes(app) {
         `SELECT COUNT(DISTINCT p.order_id)::integer AS transaction_count,
                 COALESCE(SUM(p.amount),0)::bigint AS paid_amount,
                 COALESCE(SUM(p.cash_received_amount) FILTER (WHERE p.method='cash'),0)::bigint AS cash_received_amount,
-                COALESCE(SUM(p.cash_change_amount) FILTER (WHERE p.method='cash'),0)::bigint AS cash_change_amount
+                COALESCE(SUM(p.cash_change_amount) FILTER (WHERE p.method='cash'),0)::bigint AS cash_change_amount,
+                COALESCE((SELECT SUM(amount) FROM gcims.expenses WHERE company_id=$1 AND outlet_id=$2 AND expense_date BETWEEN $3 AND $4),0)::bigint AS expenses_amount
            FROM gcims.payments p JOIN gcims.sales_orders o ON o.company_id=p.company_id AND o.id=p.order_id
            JOIN gcims.outlets outlet ON outlet.company_id=o.company_id AND outlet.id=o.outlet_id
           WHERE p.company_id=$1 AND o.outlet_id=$2 AND p.status='succeeded'
@@ -559,7 +646,7 @@ export async function adminRoutes(app) {
             AND ($5::uuid IS NULL OR o.cashier_user_id=$5)
           ORDER BY p.confirmed_at DESC,p.id DESC LIMIT $6`,[...params,parsed.data.limit])
     ]);
-    return { from:range.from,to:range.to,summary:{transaction_count:Number(summary.rows[0].transaction_count),paid_amount:Number(summary.rows[0].paid_amount),cash_received_amount:Number(summary.rows[0].cash_received_amount),cash_change_amount:Number(summary.rows[0].cash_change_amount)},data:rows.rows.map((row)=>({...row,amount:Number(row.amount),cash_received_amount:row.cash_received_amount==null?null:Number(row.cash_received_amount),cash_change_amount:row.cash_change_amount==null?null:Number(row.cash_change_amount)})) };
+    return { from:range.from,to:range.to,summary:{transaction_count:Number(summary.rows[0].transaction_count),paid_amount:Number(summary.rows[0].paid_amount),cash_received_amount:Number(summary.rows[0].cash_received_amount),cash_change_amount:Number(summary.rows[0].cash_change_amount),expenses_amount:Number(summary.rows[0].expenses_amount),net_amount:Number(summary.rows[0].paid_amount)-Number(summary.rows[0].expenses_amount)},data:rows.rows.map((row)=>({...row,amount:Number(row.amount),cash_received_amount:row.cash_received_amount==null?null:Number(row.cash_received_amount),cash_change_amount:row.cash_change_amount==null?null:Number(row.cash_change_amount)})) };
   });
 
   app.get('/admin/sales/export', { preHandler: [app.authenticate, app.requirePermission('admin.sales.read')] }, async (request, reply) => {
@@ -674,6 +761,7 @@ export async function adminRoutes(app) {
        SELECT (SELECT COUNT(*) FROM today_orders)::integer AS completed_transactions,
               (SELECT outlet_name FROM scope) AS outlet_name,
               COALESCE((SELECT SUM(grand_total_amount) FROM today_orders),0)::bigint AS gross_sales_amount,
+              COALESCE((SELECT SUM(e.amount) FROM gcims.expenses e CROSS JOIN scope WHERE e.company_id=$1 AND e.outlet_id=$2 AND e.expense_date = (now() AT TIME ZONE scope.timezone_name)::date::text),0)::bigint AS expenses_today_amount,
               (SELECT COUNT(*) FROM item_balances)::integer AS active_inventory_items,
               (SELECT COUNT(*) FROM item_balances WHERE minimum_stock_base > 0 AND on_hand_qty_base < minimum_stock_base)::integer AS low_stock_items,
               (SELECT COUNT(*) FROM gcims.stock_locations WHERE company_id=$1 AND outlet_id=$2 AND is_active)::integer AS active_stock_locations,
@@ -686,6 +774,8 @@ export async function adminRoutes(app) {
       outlet_name: row.outlet_name,
       completed_transactions: Number(row.completed_transactions),
       gross_sales_amount: Number(row.gross_sales_amount),
+      expenses_today_amount: Number(row.expenses_today_amount),
+      net_today_amount: Number(row.gross_sales_amount) - Number(row.expenses_today_amount),
       active_inventory_items: Number(row.active_inventory_items),
       low_stock_items: Number(row.low_stock_items),
       active_stock_locations: Number(row.active_stock_locations),

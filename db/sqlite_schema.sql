@@ -767,6 +767,21 @@ CREATE TABLE IF NOT EXISTS stock_reservation_lines (
     UNIQUE (reservation_id, inventory_item_id, lot_id)
 );
 
+CREATE TABLE IF NOT EXISTS expenses (
+    id TEXT PRIMARY KEY NOT NULL,
+    company_id TEXT NOT NULL,
+    outlet_id TEXT NOT NULL,
+    user_id TEXT,
+    expense_date TEXT NOT NULL,
+    category TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    note TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS ix_expenses_outlet_date ON expenses (company_id, outlet_id, expense_date DESC);
+
 CREATE TABLE IF NOT EXISTS cashier_shifts (
     id TEXT PRIMARY KEY NOT NULL,
     company_id TEXT NOT NULL,

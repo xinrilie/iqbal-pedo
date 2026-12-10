@@ -43,6 +43,7 @@ const permissions = [
   ['admin.users.read', 'admin', 'Melihat daftar akun'],
   ['admin.users.manage', 'admin', 'Mengelola akun admin dan kasir'],
   ['admin.sales.read', 'admin', 'Melihat laporan penjualan dan shift'],
+  ['admin.expenses.write', 'admin', 'Mencatat dan mengubah pengeluaran'],
   ['procurement.supplier.read', 'procurement', 'Melihat data supplier'],
   ['procurement.supplier.write', 'procurement', 'Membuat dan mengubah data supplier'],
   ['procurement.catalog.read', 'procurement', 'Melihat katalog item supplier'],

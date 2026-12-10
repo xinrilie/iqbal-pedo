@@ -33,6 +33,7 @@
           <a href="/admin/inventory" data-page="inventory"><span>♧</span>Inventori</a>
           <a href="/admin/cashiers" data-page="cashiers"><span>♙</span>Akun kasir</a>
           <a href="/admin/sales" data-page="sales"><span>▤</span>Penjualan</a>
+          <a href="/admin/expenses" data-page="expenses"><span>≡</span>Pengeluaran</a>
           <a href="/admin/shifts" data-page="shifts"><span>◷</span>Rekap shift</a>
           <div class="nav-divider"></div><small>DATA MASTER</small>
           <a href="/admin/menus" data-page="menus"><span>☕</span>Produk & BOM</a>
@@ -162,6 +163,14 @@
             <section class="panel report-filter"><form id="sales-filter" class="filter-form"><label>Dari<input name="from" type="date" required></label><label>Sampai<input name="to" type="date" required></label><label>Kasir<select name="cashier_id"><option value="">Semua kasir</option></select></label><button class="primary-button" type="submit">Terapkan filter</button></form></section>
             <div class="metric-grid report-metrics" id="sales-metrics"></div>
             <section class="panel"><header class="panel-heading"><div><h2>Rincian transaksi</h2><p id="sales-range-label"></p></div><span id="sales-row-count" class="date-chip"></span></header><div class="table-scroll"><table><thead><tr><th>Waktu</th><th>Transaksi / Order</th><th>Kasir</th><th>Metode</th><th>Tipe order</th><th>Item / qty</th><th>Jumlah</th></tr></thead><tbody id="sales-body"><tr><td colspan="7" class="table-empty">Pilih rentang tanggal.</td></tr></tbody></table></div></section>
+          </section>
+
+          <section id="expenses-page" class="page-view hidden">
+            <header class="page-heading"><div><p class="eyebrow">LAPORAN KASIR</p><h1>Pengeluaran</h1><p class="muted">Pengeluaran operasional di luar pembelian stok (PO/GR). Uang keluar dari laci kasir tetap dicatat lewat kas masuk/keluar agar tidak dobel.</p></div></header>
+            <section class="panel"><header class="panel-heading"><div><h2>Catat pengeluaran</h2></div></header><form id="expense-create-form" class="cashier-form"><label>Tanggal<input name="expense_date" type="date" required></label><label>Kategori<input name="category" maxlength="60" required list="expense-categories" placeholder="Contoh: Listrik, Air, Gas"><datalist id="expense-categories"><option value="Listrik"></option><option value="Air"></option><option value="Gas & Es"></option><option value="Transport"></option><option value="Kebersihan"></option><option value="Lainnya"></option></datalist></label><label>Nominal (Rp)<input name="amount" type="number" min="1" step="1" required></label><label>Catatan<input name="note" maxlength="240"></label><p id="expense-form-error" class="login-error hidden" role="alert"></p><button class="primary-button" type="submit"><span>Simpan pengeluaran</span><span>＋</span></button></form></section>
+            <section class="panel report-filter"><form id="expenses-filter" class="filter-form"><label>Dari<input name="from" type="date" required></label><label>Sampai<input name="to" type="date" required></label><button class="primary-button" type="submit">Terapkan filter</button></form></section>
+            <div class="metric-grid report-metrics" id="expenses-metrics"></div>
+            <section class="panel"><header class="panel-heading"><div><h2>Daftar pengeluaran</h2><p id="expenses-range-label"></p></div><span id="expenses-row-count" class="date-chip"></span></header><div class="table-scroll"><table><thead><tr><th>Tanggal</th><th>Kategori</th><th>Nominal</th><th>Catatan</th><th>Dicatat oleh</th><th>Aksi</th></tr></thead><tbody id="expenses-body"><tr><td colspan="6" class="table-empty">Memuat pengeluaran…</td></tr></tbody></table></div></section>
           </section>
 
           <section id="shifts-page" class="page-view hidden">
