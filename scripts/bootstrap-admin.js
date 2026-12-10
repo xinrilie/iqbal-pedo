@@ -16,7 +16,7 @@ if (Buffer.byteLength(adminPassword, 'utf8') > 72) throw new Error('ADMIN_PASSWO
 const companyCode = env.BOOTSTRAP_COMPANY_CODE || env.GCIMS_DEFAULT_COMPANY_CODE || 'GOURMET-COFFEE';
 const companyName = env.BOOTSTRAP_COMPANY_NAME || 'Gourmet Coffee';
 const outletCode = env.BOOTSTRAP_OUTLET_CODE || env.GCIMS_DEFAULT_OUTLET_CODE || 'MAIN';
-const outletName = env.BOOTSTRAP_OUTLET_NAME || 'Gourmet Coffee - Main';
+const outletName = env.BOOTSTRAP_OUTLET_NAME || 'Gourmet Coffee';
 const stockLocationCode = env.BOOTSTRAP_STOCK_LOCATION_CODE || 'MAIN';
 const stockLocationName = env.BOOTSTRAP_STOCK_LOCATION_NAME || 'Gudang Utama';
 const permissions = [

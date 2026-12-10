@@ -53,7 +53,7 @@ purchase orders, and goods receipt posting. The kitchen display is API-only.
 
 ## Screenshots
 
-| Admin dashboard | POS checkout (with discount) |
+| Admin dashboard | POS kasir |
 | --- | --- |
 | <img src="docs/screenshots/01-admin-dashboard.png" width="420" alt="Admin dashboard"> | <img src="docs/screenshots/02-pos-checkout.png" width="420" alt="POS checkout success"> |
 
