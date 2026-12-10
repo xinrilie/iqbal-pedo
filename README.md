@@ -96,10 +96,9 @@ requests targeting `main`.
 | `src/` | Fastify app, authentication, API routes, and business services |
 | `public/` | POS, Admin, login pages, styles, browser JavaScript, and local assets |
 | `db/sqlite_schema.sql` | Active SQLite schema (source of truth for `db:migrate`) |
-| `db/legacy-postgres/` | Archived PostgreSQL artifacts (migrations, seeds, preflight, checks, dev fixtures); not applied |
-| `scripts/` | SQLite migration runner, encrypted backup/restore, admin bootstrap, Plan catalog and SakuPOS sales importers (retired scripts in `scripts/legacy/`) |
+| `scripts/` | SQLite migration runner, encrypted backup/restore, admin bootstrap, Plan catalog and SakuPOS sales importers |
 | `tests/` | Unit, source-contract, and db-adapter integration tests |
-| `docs/` | Design notes and operational procedures; session-era documents archived under `docs/archive/` |
+| `docs/` | Design notes and operational procedures |
 
 ## Database changes
 

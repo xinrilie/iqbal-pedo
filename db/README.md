@@ -15,9 +15,7 @@ npm.cmd run bootstrap:admin
 ```
 
 Skema aktif adalah [`sqlite_schema.sql`](./sqlite_schema.sql) — diturunkan dari
-migrasi PostgreSQL `0001`–`0014` (tabel/kolom sama, tipe SQLite). File-file di
-`legacy-postgres/migrations/` adalah arsip referensi historis dan **tidak** dijalankan oleh
-runner ini. `0000_sqlite_offline_first.sql` memakai skema berbeda (id INTEGER,
+migrasi PostgreSQL `0001`–`0014` (tabel/kolom sama, tipe SQLite). `0000_sqlite_offline_first.sql` memakai skema berbeda (id INTEGER,
 tanpa company/outlet) dan tidak kompatibel: migrasi akan menolak menerapkannya
 ke file DB lama — pindahkan file lama lalu buat baru.
 
@@ -30,8 +28,7 @@ D:\\Python312\\python.exe -X utf8 scripts\\import_plan_catalog.py --db .\\db\\db
 Hasil: 220 item inventori, 55 menu (49 varian aktif + resep BOM 401 baris,
 6 menu `NOT APPLICABLE` tanpa resep), harga varian adalah harga uji
 (`is_test_price=1`) — ganti dengan harga sungguhan di panel admin. Stok awal
-tidak diisi; masukkan lewat stock opname / goods receipt. Seed PostgreSQL di
-`legacy-postgres/seeds/` adalah arsip legacy.
+tidak diisi; masukkan lewat stock opname / goods receipt.
 
 ## Import penjualan SakuPOS
 
@@ -58,5 +55,4 @@ npm.cmd run db:restore -- ./backups/<file>.gcims.enc
 ## File terkait
 
 - `sqlite_schema.sql` — skema aktif.
-- `legacy-postgres/` — artefak era PostgreSQL: `migrations/`, `seeds/`, `preflight/`, `checks/`, `dev/` lama (referensi/test fixture lama).
 - `scripts/migrate.js`, `scripts/backup-db.js`, `scripts/restore-db.js` — perintah di atas.

@@ -11,8 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Migrated the database from PostgreSQL to a single-file SQLite database
   (offline-first, one outlet) via a dialect-translating adapter in
-  `src/lib/db.js`. The active schema is `db/sqlite_schema.sql`; the previous
-  PostgreSQL artifacts moved to `db/legacy-postgres/`.
+  `src/lib/db.js`. The active schema is `db/sqlite_schema.sql`; the previous PostgreSQL artifacts were removed.
 - Migration, backup, and restore tooling rewritten for SQLite
   (encrypted single-file backups, drill restores that never overwrite the
   live database).

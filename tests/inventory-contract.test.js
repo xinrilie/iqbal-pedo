@@ -5,15 +5,12 @@ import { resolve } from 'node:path';
 
 const source = async (path) => readFile(resolve(path), 'utf8');
 
-test('Sesi 3 migration persists scoped reservations and their lot allocations', async () => {
-  const migration = await source('db/legacy-postgres/migrations/0004_inventory_engine_s3.sql');
-  assert.match(migration, /CREATE TABLE IF NOT EXISTS gcims\.stock_reservations/);
-  assert.match(migration, /CREATE TABLE IF NOT EXISTS gcims\.stock_reservation_lines/);
-  assert.match(migration, /FOREIGN KEY \(company_id, outlet_id, order_id\)/);
-  assert.match(migration, /FOREIGN KEY \(company_id, inventory_item_id, stock_location_id, lot_id\)/);
-  assert.match(migration, /WHERE status = 'reserved'/);
-  assert.match(migration, /CREATE OR REPLACE VIEW gcims\.v_stock_available/);
-  assert.match(migration, /sr\.expires_at > now\(\)/);
+test('SQLite schema persists scoped reservations and stock availability view', async () => {
+  const schema = await source('db/sqlite_schema.sql');
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS stock_reservations/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS stock_reservation_lines/);
+  assert.match(schema, /uq_stock_reservation_active_order/);
+  assert.match(schema, /CREATE VIEW IF NOT EXISTS v_stock_available/);
 });
 
 test('reservation service serializes item access and counts other live reservations', async () => {
