@@ -35,6 +35,7 @@ try {
     ['sales_orders', 'voided_at', 'TEXT'],
     ['sales_orders', 'voided_by', 'TEXT'],
     ['sales_orders', 'void_reason', 'TEXT'],
+    ['users', 'pin_hash', 'TEXT'],
   ]) {
     const cols = query(`PRAGMA table_info(${table})`).rows.map((r) => r.name);
     if (!cols.includes(column)) query(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);

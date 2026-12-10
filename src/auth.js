@@ -8,6 +8,7 @@ import { csrfTokenMatches, extractAccessToken } from './lib/session-cookie.js';
 // Compared against when no account matches, so unknown usernames take as long as wrong passwords.
 // Cost 12 must match the cost used when storing real password hashes.
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync(randomBytes(16).toString('hex'), 12);
+const DUMMY_PIN_HASH = bcrypt.hashSync(randomBytes(16).toString('hex'), 12);
 
 export async function registerAuth(app) {
   app.decorateRequest('gcims', null);
@@ -103,6 +104,42 @@ export async function loginWithPassword({ username, email, password, companyId, 
   }
   if (matchingUsers.length !== 1) throw unauthorized('Username/email atau password tidak valid.');
   const user = matchingUsers[0];
+  return {
+    id: user.id, full_name: user.full_name, email: user.email,
+    company_id: user.company_id, outlet_id: user.outlet_id,
+    auth_token_version: user.auth_token_version
+  };
+}
+
+export async function loginWithPin({ pin, companyId, outletId }) {
+  if (typeof pin !== 'string' || !/^\d{6}$/.test(pin)) throw unauthorized('PIN tidak valid.');
+  const scopedLogin = Boolean(companyId && outletId);
+  const result = await db.query(
+    `SELECT DISTINCT u.id, u.full_name, u.email, u.pin_hash, u.auth_token_version,
+            c.id AS company_id, o.id AS outlet_id
+       FROM gcims.users u
+       JOIN gcims.company_memberships cm ON cm.user_id = u.id
+       JOIN gcims.companies c ON c.id = cm.company_id AND c.is_active = TRUE
+       JOIN gcims.outlets o ON o.company_id = cm.company_id AND o.is_active = TRUE
+       JOIN gcims.user_role_assignments ura
+         ON ura.company_id = cm.company_id AND ura.user_id = cm.user_id
+        AND (ura.outlet_id IS NULL OR ura.outlet_id = o.id)
+       JOIN gcims.roles r ON r.company_id = ura.company_id AND r.id = ura.role_id
+      WHERE u.pin_hash IS NOT NULL
+        AND u.is_active = TRUE AND cm.membership_status = 'active'
+        AND ((r.scope = 'company' AND ura.outlet_id IS NULL) OR (r.scope = 'outlet' AND ura.outlet_id = o.id))
+        AND (($3::boolean AND c.id = $1::uuid AND o.id = $2::uuid)
+          OR (NOT $3::boolean AND c.code = $4 AND o.code = $5))`,
+    [companyId ?? null, outletId ?? null, scopedLogin,
+     config.GCIMS_DEFAULT_COMPANY_CODE, config.GCIMS_DEFAULT_OUTLET_CODE]
+  );
+  if (!result.rowCount) await bcrypt.compare(pin, DUMMY_PIN_HASH);
+  const matching = [];
+  for (const row of result.rows) {
+    if (row.pin_hash && await bcrypt.compare(pin, row.pin_hash)) matching.push(row);
+  }
+  if (matching.length !== 1) throw unauthorized('PIN tidak valid.');
+  const user = matching[0];
   return {
     id: user.id, full_name: user.full_name, email: user.email,
     company_id: user.company_id, outlet_id: user.outlet_id,

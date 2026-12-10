@@ -33,3 +33,38 @@ form.addEventListener('submit',async(event)=>{
   }
   finally{button.disabled=false;button.innerHTML='<span>Masuk</span><span aria-hidden="true">→</span>';}
 });
+
+const pinForm=document.querySelector('#pin-form');
+const pinError=document.querySelector('#pin-error');
+const modePassword=document.querySelector('#mode-password');
+const modePin=document.querySelector('#mode-pin');
+function setPinError(message){pinError.textContent=message;pinError.classList.toggle('hidden',!message);}
+function setLoginMode(mode){
+  const pinMode=mode==='pin';
+  form.classList.toggle('hidden',pinMode);
+  pinForm.classList.toggle('hidden',!pinMode);
+  modePassword.classList.toggle('selected',!pinMode);
+  modePin.classList.toggle('selected',pinMode);
+  setError('');setPinError('');
+  (pinMode?pinForm.querySelector('input[name=pin]'):form.querySelector('input[name=username]')).focus();
+}
+modePassword.addEventListener('click',()=>setLoginMode('password'));
+modePin.addEventListener('click',()=>setLoginMode('pin'));
+pinForm.addEventListener('submit',async(event)=>{
+  event.preventDefault();
+  const button=pinForm.querySelector('button[type=submit]');
+  const pin=String(new FormData(pinForm).get('pin')||'');
+  button.disabled=true;
+  button.innerHTML='<span>Memeriksa PIN…</span><span>···</span>';
+  setPinError('');
+  try{
+    const response=await fetch(`${API}/auth/pin`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({pin})});
+    const result=await response.json();
+    if(!response.ok)throw new Error(result?.error?.message??'PIN tidak valid.');
+    const identity=await identify();
+    goToRole(identity.permissions);
+  }catch(error){
+    setPinError(error instanceof TypeError?'Tidak dapat terhubung ke server. Pastikan backend aktif, lalu coba lagi.':error.message||'PIN tidak valid. Coba lagi.');
+  }
+  finally{button.disabled=false;button.innerHTML='<span>Masuk dengan PIN</span><span aria-hidden="true">→</span>';}
+});

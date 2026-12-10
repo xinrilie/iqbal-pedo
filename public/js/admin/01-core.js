@@ -14,6 +14,7 @@ let ledgerTotal=0;
 let ledgerQuery=new URLSearchParams();
 let salesQuery=new URLSearchParams();
 let resetCashier=null;
+let resetPinCashier=null;
 let adminMenus=[];
 let menuIngredients=[];
 let menuCategories=[];

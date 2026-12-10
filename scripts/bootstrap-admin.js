@@ -64,6 +64,7 @@ const permissions = [
 try {
   await initDatabase();
   const hash = await bcrypt.hash(adminPassword, 12);
+  const prototypePinHash = usePrototypeAdmin ? await bcrypt.hash('123456', 12) : null;
   const result = await withTransaction(async (db) => {
     for (const [code, module, description] of permissions) {
       await db.query(
@@ -110,6 +111,9 @@ try {
       );
       userId = userResult.rows[0].id;
     }
+    if (prototypePinHash) {
+      await db.query('UPDATE gcims.users SET pin_hash = $2 WHERE id = $1', [userId, prototypePinHash]);
+    }
     await db.query(
       `INSERT INTO gcims.company_memberships (company_id, user_id, membership_status, joined_at)
        VALUES ($1,$2,'active',now()) ON CONFLICT (company_id,user_id)
@@ -151,7 +155,7 @@ try {
     return { companyId, outletId, locationId, userId };
   });
   process.stdout.write(`Bootstrap admin berhasil.\ncompany_id=${result.companyId}\noutlet_id=${result.outletId}\nstock_location_id=${result.locationId}\nuser_id=${result.userId}\n`);
-  if (usePrototypeAdmin) process.stdout.write('Akun prototipe: admin@local.test / admin\n');
+  if (usePrototypeAdmin) process.stdout.write('Akun prototipe: admin@local.test / admin (PIN: 123456)\n');
 } finally {
   db.close();
 }

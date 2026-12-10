@@ -30,8 +30,10 @@ const ReportQuery = ReportFilters.extend({
 const CashierCreate = z.object({
   username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,32}$/),
   full_name: z.string().trim().min(2).max(160),
-  password: z.string().min(6).max(200).refine(isBcryptPasswordLengthValid, 'Password maksimal 72 byte.')
+  password: z.string().min(6).max(200).refine(isBcryptPasswordLengthValid, 'Password maksimal 72 byte.'),
+  pin: z.string().regex(/^\d{6}$/).optional()
 });
+const CashierPin = z.object({ pin: z.string().regex(/^\d{6}$/) });
 const CashierStatus = z.object({ is_active: z.boolean() });
 const CashierPassword = z.object({ password: z.string().min(6).max(200).refine(isBcryptPasswordLengthValid, 'Password maksimal 72 byte.') });
 const AdminCreate = CashierCreate;
@@ -407,6 +409,7 @@ export async function adminRoutes(app) {
     if (!parsed.success) throw badRequest('Data akun kasir tidak valid.', parsed.error.issues);
     const { companyId, outletId, userId } = request.gcims;
     const hash = await bcrypt.hash(parsed.data.password, 12);
+    const pinHash = parsed.data.pin ? await bcrypt.hash(parsed.data.pin, 12) : null;
     let created;
     try {
       created = await withTransaction(async (client) => {
@@ -415,9 +418,9 @@ export async function adminRoutes(app) {
       );
       if (!role.rowCount) throw conflict('CASHIER_ROLE_NOT_CONFIGURED', 'Role Kasir belum disiapkan. Jalankan migration 0009_admin_accounts_reports.sql.');
       const user = await client.query(
-        `INSERT INTO gcims.users (full_name,email,password_hash)
-         VALUES ($1,$2,$3) RETURNING id,full_name,split_part(email,'@',1) AS username,email,is_active,created_at`,
-        [parsed.data.full_name, `${parsed.data.username}@local.test`, hash]
+        `INSERT INTO gcims.users (full_name,email,password_hash,pin_hash)
+         VALUES ($1,$2,$3,$4) RETURNING id,full_name,split_part(email,'@',1) AS username,email,is_active,created_at`,
+        [parsed.data.full_name, `${parsed.data.username}@local.test`, hash, pinHash]
       );
       const cashier = user.rows[0];
       await client.query(
@@ -492,6 +495,28 @@ export async function adminRoutes(app) {
       await client.query(
         `INSERT INTO gcims.audit_logs (company_id,outlet_id,actor_user_id,action,entity_type,entity_id)
          VALUES ($1,$2,$3,'admin.cashier.password_reset','user',$4)`, [companyId,outletId,userId,request.params.cashierId]
+      );
+    });
+    return { ok: true };
+  });
+
+  app.post('/admin/cashiers/:cashierId/pin', { preHandler: [app.authenticate, app.requirePermission('admin.users.manage')] }, async (request) => {
+    if (!z.string().uuid().safeParse(request.params.cashierId).success) throw notFound('Akun kasir tidak ditemukan.');
+    const parsed = CashierPin.safeParse(request.body);
+    if (!parsed.success) throw badRequest('PIN baru tidak valid.', parsed.error.issues);
+    const hash = await bcrypt.hash(parsed.data.pin, 12);
+    const { companyId, outletId, userId } = request.gcims;
+    await withTransaction(async (client) => {
+      const result = await client.query(
+        `UPDATE gcims.users u SET pin_hash=$4,auth_token_version=auth_token_version+1,updated_at=now()
+          FROM gcims.user_role_assignments ura JOIN gcims.roles r ON r.company_id=ura.company_id AND r.id=ura.role_id
+         WHERE u.id=$3 AND ura.company_id=$1 AND ura.user_id=u.id AND ura.outlet_id=$2 AND r.code='CASHIER'
+         RETURNING u.id`, [companyId,outletId,request.params.cashierId,hash]
+      );
+      if (!result.rowCount) throw notFound('Akun kasir tidak ditemukan.');
+      await client.query(
+        `INSERT INTO gcims.audit_logs (company_id,outlet_id,actor_user_id,action,entity_type,entity_id)
+         VALUES ($1,$2,$3,'admin.cashier.pin_changed','user',$4)`, [companyId,outletId,userId,request.params.cashierId]
       );
     });
     return { ok: true };

@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS users (
     email TEXT,
     phone TEXT,
     password_hash TEXT,
+    pin_hash TEXT,
     is_active INTEGER NOT NULL DEFAULT 1,
     last_login_at TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),

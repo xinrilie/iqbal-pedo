@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { randomBytes } from 'node:crypto';
-import { loginWithPassword } from '../auth.js';
+import { loginWithPassword, loginWithPin } from '../auth.js';
 import { badRequest, forbidden } from '../lib/errors.js';
 import { db } from '../lib/db.js';
 import { withTransaction } from '../lib/db.js';
@@ -21,9 +21,12 @@ const ScopedLoginSchema = z.object({
   outlet_id: z.string().uuid()
 });
 const LoginSchema = z.union([PrototypeLoginSchema, ScopedLoginSchema]);
+const PinLoginSchema = z.object({
+  pin: z.string().regex(/^\d{6}$/, 'PIN harus tepat 6 digit angka.')
+});
 
 export async function authRoutes(app) {
-  app.post('/auth/login', { config: { rateLimit: { max: 8, timeWindow: '1 minute' } } }, async (request, reply) => {
+  function assertLoginRequestAllowed(request) {
     const fetchSite = request.headers['sec-fetch-site'];
     if (fetchSite === 'cross-site') {
       request.log.warn({ security_event: 'auth.login.blocked', reason: 'cross_site', remote_address: request.ip }, 'Cross-site login request blocked');
@@ -38,6 +41,21 @@ export async function authRoutes(app) {
         throw forbidden('Origin login tidak diizinkan.');
       }
     }
+  }
+
+  async function issueSession(request, reply, user) {
+    request.log.info({ security_event: 'auth.login.succeeded', actor_user_id: user.id, remote_address: request.ip }, 'Login succeeded');
+    const csrfToken = randomBytes(32).toString('base64url');
+    const claims = accessTokenClaims(user, csrfToken);
+    const token = app.jwt.sign(claims.payload, { ...claims.options, expiresIn: config.JWT_TTL });
+    await db.query('UPDATE gcims.users SET last_login_at = now() WHERE id = $1', [user.id]);
+    reply.header('set-cookie', serializeSessionCookie(token, { ttl: config.JWT_TTL, secure: config.NODE_ENV === 'production' }));
+    const { company_id: companyId, outlet_id: outletId, auth_token_version: _tokenVersion, ...publicUser } = user;
+    return reply.code(200).send({ token_type: 'Cookie', expires_in: config.JWT_TTL, csrf_token: csrfToken, user: publicUser, scope: { company_id: companyId, outlet_id: outletId } });
+  }
+
+  app.post('/auth/login', { config: { rateLimit: { max: 8, timeWindow: '1 minute' } } }, async (request, reply) => {
+    assertLoginRequestAllowed(request);
     const parsed = LoginSchema.safeParse(request.body);
     if (!parsed.success) throw badRequest('Payload login tidak valid.', parsed.error.issues);
     let user;
@@ -50,14 +68,24 @@ export async function authRoutes(app) {
       }
       throw error;
     }
-    request.log.info({ security_event: 'auth.login.succeeded', actor_user_id: user.id, remote_address: request.ip }, 'Login succeeded');
-    const csrfToken = randomBytes(32).toString('base64url');
-    const claims = accessTokenClaims(user, csrfToken);
-    const token = app.jwt.sign(claims.payload, { ...claims.options, expiresIn: config.JWT_TTL });
-    await db.query('UPDATE gcims.users SET last_login_at = now() WHERE id = $1', [user.id]);
-    reply.header('set-cookie', serializeSessionCookie(token, { ttl: config.JWT_TTL, secure: config.NODE_ENV === 'production' }));
-    const { company_id: companyId, outlet_id: outletId, auth_token_version: _tokenVersion, ...publicUser } = user;
-    return reply.code(200).send({ token_type: 'Cookie', expires_in: config.JWT_TTL, csrf_token: csrfToken, user: publicUser, scope: { company_id: companyId, outlet_id: outletId } });
+    return issueSession(request, reply, user);
+  });
+
+  app.post('/auth/pin', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (request, reply) => {
+    assertLoginRequestAllowed(request);
+    const parsed = PinLoginSchema.safeParse(request.body);
+    if (!parsed.success) throw badRequest('Payload PIN tidak valid.', parsed.error.issues);
+    let user;
+    try {
+      user = await loginWithPin({ pin: parsed.data.pin });
+    } catch (error) {
+      if (error.statusCode === 401) {
+        request.log.warn({ security_event: 'auth.pin.failed', reason: 'invalid_credentials', remote_address: request.ip }, 'PIN login failed');
+        alertSecurityEvent(request, 'auth.pin.failed');
+      }
+      throw error;
+    }
+    return issueSession(request, reply, user);
   });
 
   app.post('/auth/logout', { preHandler: [app.authenticate] }, async (request, reply) => {
