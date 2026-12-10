@@ -16,7 +16,7 @@ async function loadCatalog(outletId, stockLocationId = null) {
 function renderLocationSelect() {
   const select = $('#stock-location-select');
   select.innerHTML = state.stockLocations.map((location) =>
-    `<option value="${escapeHtml(location.id)}">${escapeHtml(location.name)} · ${escapeHtml(location.code)}</option>`
+    `<option value="${escapeHtml(location.id)}">${escapeHtml(location.name)}</option>`
   ).join('');
   select.value = state.stockLocationId;
   select.disabled = Boolean(state.currentOrder);

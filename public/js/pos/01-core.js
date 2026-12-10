@@ -171,7 +171,7 @@ function updateHeader() {
   $('#cashier-shift-state').textContent = state.shift ? 'Kasir · Shift aktif' : 'Kasir · Shift belum dibuka';
   $('#sidebar-outlet').textContent = state.stockLocations[0]?.outlet_name ?? (state.scope?.outlet_id ? `Outlet ${state.scope.outlet_id.slice(0, 8)}` : 'Outlet aktif');
   const location = state.stockLocations.find((item) => item.id === state.stockLocationId);
-  $('#sidebar-location').textContent = location ? `${location.code} · ${location.name}` : 'Lokasi stok';
+  $('#sidebar-location').textContent = location ? location.name : 'Lokasi stok';
   $('#welcome-line').textContent = `Pesanan baru · ${new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }).format(new Date())}`;
   $('#shift-label').textContent = state.shift ? `Shift aktif · ${new Intl.DateTimeFormat('id-ID', { timeStyle: 'short' }).format(new Date(state.shift.opened_at))}` : 'Shift belum dibuka';
   $('#shift-action').classList.toggle('shift-closed', !state.shift);

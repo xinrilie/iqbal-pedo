@@ -49,7 +49,7 @@ function renderInventory(){
   $('#inventory-footnote').textContent=`Menampilkan ${items.length} item sesuai filter. Saldo dihitung dari ledger.`;
   $('#inventory-body').innerHTML=items.length?items.map((item)=>{
     const itemLocations=locationsFor(item);const onHand=onHandFor(item);const minimum=Number(item.minimum_stock_base);
-    const places=itemLocations.length?`<div class="location-list">${itemLocations.map((loc)=>`<div class="location-line"><small>${escapeHtml(loc.name)} · ${escapeHtml(loc.code)}</small><strong>${formatQty(loc.quantity)}</strong></div>`).join('')}</div>`:'<span class="muted">Belum ada lokasi aktif</span>';
+    const places=itemLocations.length?`<div class="location-list">${itemLocations.map((loc)=>`<div class="location-line"><small>${escapeHtml(loc.name)}</small><strong>${formatQty(loc.quantity)}</strong></div>`).join('')}</div>`:'<span class="muted">Belum ada lokasi aktif</span>';
     const status=!item.is_active?'<span class="stock-pill inactive">Nonaktif</span>':minimum>0&&onHand<minimum?'<span class="stock-pill low">Kritis</span>':onHand<=0?'<span class="stock-pill inactive">Habis</span>':'<span class="stock-pill">Aman</span>';
     const expiredQty=Number(item.expired_stock_qty);const soonQty=Number(item.expiring_soon_stock_qty);
     let expiry='<span class="expiry-muted">Tidak dilacak</span>';

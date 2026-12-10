@@ -44,7 +44,7 @@ function renderStock(){
       else if(row.next_expiry_date)expiry=`<span class="expiry-status ${soonQty>0?'soon':''}">${dateLabel(row.next_expiry_date)}</span>${soonQty>0?`<small>${fmt(soonQty)} ${escapeHtml(row.base_uom_code)} dalam 30 hari</small>`:'<small>Tanggal lot terdekat</small>'}`;
       else expiry='<span class="expiry-muted">Belum ada lot bertanggal</span>';
     }
-    return `<tr><td><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml(row.sku)}</small></td><td>${escapeHtml(row.category_name??'—')}</td><td><strong>${escapeHtml(row.stock_location_name)}</strong><small>${escapeHtml(row.stock_location_code)}</small></td><td>${fmt(row.on_hand_qty_base)} ${escapeHtml(row.base_uom_code)}</td><td><strong>${fmt(row.available_qty_base)} ${escapeHtml(row.base_uom_code)}</strong></td><td>${expiry}</td><td>${status}</td></tr>`;
+    return `<tr><td><strong>${escapeHtml(row.name)}</strong><small>${escapeHtml(row.sku)}</small></td><td>${escapeHtml(row.category_name??'—')}</td><td><strong>${escapeHtml(row.stock_location_name)}</strong></td><td>${fmt(row.on_hand_qty_base)} ${escapeHtml(row.base_uom_code)}</td><td><strong>${fmt(row.available_qty_base)} ${escapeHtml(row.base_uom_code)}</strong></td><td>${expiry}</td><td>${status}</td></tr>`;
   }).join(''):'<tr><td colspan="7" class="stock-empty">Tidak ada stok yang cocok dengan filter ini.</td></tr>';
 }
 async function loadStock(query=''){
