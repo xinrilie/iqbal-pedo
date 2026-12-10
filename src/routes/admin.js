@@ -545,12 +545,13 @@ export async function adminRoutes(app) {
            FROM gcims.payments p JOIN gcims.sales_orders o ON o.company_id=p.company_id AND o.id=p.order_id
            JOIN gcims.outlets outlet ON outlet.company_id=o.company_id AND outlet.id=o.outlet_id
            LEFT JOIN gcims.users u ON u.id=o.cashier_user_id
-           LEFT JOIN LATERAL (
-             SELECT COALESCE(SUM(soi.quantity),0)::numeric(18,3)::text AS item_quantity,
-                    COALESCE(string_agg(concat_ws(' - ',soi.menu_name_snapshot,soi.variant_name_snapshot)||' × '||replace(trim_scale(soi.quantity)::text,'.',','),chr(10) ORDER BY soi.line_no),'') AS item_summary
+           LEFT JOIN (
+             SELECT soi.company_id, soi.order_id,
+                    COALESCE(SUM(soi.quantity),0)::numeric(18,3)::text AS item_quantity,
+                    COALESCE((SELECT group_concat(t.txt, char(10)) FROM (SELECT soi2.menu_name_snapshot || ' - ' || soi2.variant_name_snapshot || ' × ' || replace(soi2.quantity, '.', ',') AS txt FROM gcims.sales_order_items soi2 WHERE soi2.company_id = soi.company_id AND soi2.order_id = soi.order_id ORDER BY soi2.line_no) t),'') AS item_summary
                FROM gcims.sales_order_items soi
-              WHERE soi.company_id=o.company_id AND soi.order_id=o.id
-           ) items ON TRUE
+              GROUP BY soi.company_id, soi.order_id
+           ) items ON items.company_id = o.company_id AND items.order_id = o.id
           WHERE p.company_id=$1 AND o.outlet_id=$2 AND p.status='succeeded'
             AND (p.confirmed_at AT TIME ZONE outlet.timezone_name)::date BETWEEN $3::date AND $4::date
             AND ($5::uuid IS NULL OR o.cashier_user_id=$5)
@@ -573,12 +574,13 @@ export async function adminRoutes(app) {
          JOIN gcims.sales_orders o ON o.company_id=p.company_id AND o.id=p.order_id
          JOIN gcims.outlets outlet ON outlet.company_id=o.company_id AND outlet.id=o.outlet_id
          LEFT JOIN gcims.users u ON u.id=o.cashier_user_id
-         LEFT JOIN LATERAL (
-           SELECT COALESCE(SUM(soi.quantity),0)::numeric(18,3)::text AS item_quantity,
-                  COALESCE(string_agg(concat_ws(' - ',soi.menu_name_snapshot,soi.variant_name_snapshot)||' × '||replace(trim_scale(soi.quantity)::text,'.',','),chr(10) ORDER BY soi.line_no),'') AS item_summary
+         LEFT JOIN (
+           SELECT soi.company_id, soi.order_id,
+                  COALESCE(SUM(soi.quantity),0)::numeric(18,3)::text AS item_quantity,
+                  COALESCE((SELECT group_concat(t.txt, char(10)) FROM (SELECT soi2.menu_name_snapshot || ' - ' || soi2.variant_name_snapshot || ' × ' || replace(soi2.quantity, '.', ',') AS txt FROM gcims.sales_order_items soi2 WHERE soi2.company_id = soi.company_id AND soi2.order_id = soi.order_id ORDER BY soi2.line_no) t),'') AS item_summary
              FROM gcims.sales_order_items soi
-            WHERE soi.company_id=o.company_id AND soi.order_id=o.id
-         ) items ON TRUE
+            GROUP BY soi.company_id, soi.order_id
+         ) items ON items.company_id = o.company_id AND items.order_id = o.id
         WHERE p.company_id=$1 AND o.outlet_id=$2 AND p.status='succeeded'
           AND (p.confirmed_at AT TIME ZONE outlet.timezone_name)::date BETWEEN $3::date AND $4::date
           AND ($5::uuid IS NULL OR o.cashier_user_id=$5)

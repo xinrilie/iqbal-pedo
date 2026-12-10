@@ -235,7 +235,7 @@ export async function reserveOrderStock(client, {
       (company_id, outlet_id, stock_location_id, order_id, status,
        idempotency_key, expires_at, created_by)
      VALUES ($1,$2,$3,$4,'reserved',$5,
-             now() + ($6::integer * interval '1 minute'),$7)
+             datetime('now', '+' || $6 || ' minutes'),$7)
      RETURNING id`,
     [companyId, outletId, order.stock_location_id, orderId, reservationKey,
      reservationTtlMinutes(), actorUserId]

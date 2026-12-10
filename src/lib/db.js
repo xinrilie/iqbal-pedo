@@ -78,6 +78,8 @@ function convertSql(sql, params = []) {
   // Time-zone conversions -> plain dates (single outlet; outlet tz is not applied).
   out = out.replace(/\(\(\$(\d+)::date\s*\+\s*(\d+)\)::timestamp\s+AT\s+TIME\s+ZONE\s+[\w.$]+\)/gi,
     (_m, n, d) => `date($${n}, '+${d} days')`);
+  out = out.replace(/\(now\(\)\s+AT\s+TIME\s+ZONE\s+[^)]+\)::date\s*\+\s*(\d+)/gi,
+    (_m, d) => `date('now', '+${d} days')`);
   out = out.replace(/\(\$(\d+)::date::timestamp\s+AT\s+TIME\s+ZONE\s+[\w.$]+\)/gi,
     (_m, n) => `date($${n})`);
   out = out.replace(/\(now\(\)\s+AT\s+TIME\s+ZONE\s+[^)]+\)/gi, "date('now')");
@@ -116,6 +118,8 @@ function convertSql(sql, params = []) {
   out = out.replace(/jsonb_build_object\(/gi, 'json_object(');
   out = out.replace(/json_build_object\(/gi, 'json_object(');
   out = out.replace(/\s+FOR\s+(UPDATE|SHARE)(\s+OF\s+[\w.]+)?(\s+SKIP\s+LOCKED)?/gi, '');
+  out = out.replace(/\bIS\s+NOT\s+DISTINCT\s+FROM\b/gi, 'IS');
+  out = out.replace(/\bIS\s+DISTINCT\s+FROM\b/gi, 'IS NOT');
   out = out.replace(/split_part\(([\w.]+),\s*'@',\s*1\)/gi,
     (_m, col) => `substr(${col},1,instr(${col},'@')-1)`);
 

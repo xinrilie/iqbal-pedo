@@ -60,7 +60,7 @@ export async function createStocktake({ companyId, outletId, stockLocationId, us
     const inserted = await client.query(
       `INSERT INTO gcims.stocktakes
         (company_id,outlet_id,stock_location_id,stocktake_number,status,cutoff_at,started_at,created_by,notes)
-       VALUES ($1,$2,$3,'ST-'||to_char(now(),'YYMMDD')||'-'||$4,'counting',now(),now(),$5,$6)
+       VALUES ($1,$2,$3,'ST-'||strftime('%y%m%d','now')||'-'||$4,'counting',now(),now(),$5,$6)
        RETURNING *`,
       [companyId, outletId, stockLocationId, suffix, userId, notes]
     );
