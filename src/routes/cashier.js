@@ -31,10 +31,31 @@ export async function cashierRoutes(app) {
                   (ii.track_expiry AND lot.expiry_date >= (now() AT TIME ZONE o.timezone_name)::date)
                   OR (NOT ii.track_expiry AND (lot.expiry_date IS NULL OR lot.expiry_date >= (now() AT TIME ZONE o.timezone_name)::date))
                 )) OR (NOT ii.track_lot AND sa.lot_id IS NULL)
-              ) THEN GREATEST(COALESCE(sa.available_qty_base,0),0) ELSE 0 END),0)::numeric(18,6)::text AS available_qty_base,
-              expiry.earliest_stock_expiry_date::text,expiry.next_expiry_date::text,
-              COALESCE(expiry.expired_stock_qty,0)::numeric(18,6)::text AS expired_stock_qty,
-              COALESCE(expiry.expiring_soon_stock_qty,0)::numeric(18,6)::text AS expiring_soon_stock_qty
+              ) THEN max(COALESCE(sa.available_qty_base,0),0) ELSE 0 END),0)::numeric(18,6)::text AS available_qty_base,
+              (SELECT MIN(il.expiry_date) FILTER (WHERE COALESCE(lot_balance.on_hand_qty_base,0)>0) FROM gcims.inventory_lots il
+             LEFT JOIN gcims.v_stock_on_hand lot_balance
+               ON lot_balance.company_id=il.company_id AND lot_balance.outlet_id=sl.outlet_id
+              AND lot_balance.stock_location_id=il.stock_location_id AND lot_balance.inventory_item_id=il.inventory_item_id
+              AND lot_balance.lot_id=il.id
+            WHERE ii.track_expiry AND il.company_id=ii.company_id AND il.inventory_item_id=ii.id AND il.stock_location_id=sl.id)::text AS earliest_stock_expiry_date,
+              (SELECT MIN(il.expiry_date) FILTER (WHERE COALESCE(lot_balance.on_hand_qty_base,0)>0 AND il.expiry_date >= (now() AT TIME ZONE o.timezone_name)::date) FROM gcims.inventory_lots il
+             LEFT JOIN gcims.v_stock_on_hand lot_balance
+               ON lot_balance.company_id=il.company_id AND lot_balance.outlet_id=sl.outlet_id
+              AND lot_balance.stock_location_id=il.stock_location_id AND lot_balance.inventory_item_id=il.inventory_item_id
+              AND lot_balance.lot_id=il.id
+            WHERE ii.track_expiry AND il.company_id=ii.company_id AND il.inventory_item_id=ii.id AND il.stock_location_id=sl.id)::text AS next_expiry_date,
+              COALESCE((SELECT SUM(COALESCE(lot_balance.on_hand_qty_base,0)) FILTER (WHERE il.expiry_date < (now() AT TIME ZONE o.timezone_name)::date) FROM gcims.inventory_lots il
+             LEFT JOIN gcims.v_stock_on_hand lot_balance
+               ON lot_balance.company_id=il.company_id AND lot_balance.outlet_id=sl.outlet_id
+              AND lot_balance.stock_location_id=il.stock_location_id AND lot_balance.inventory_item_id=il.inventory_item_id
+              AND lot_balance.lot_id=il.id
+            WHERE ii.track_expiry AND il.company_id=ii.company_id AND il.inventory_item_id=ii.id AND il.stock_location_id=sl.id),0)::numeric(18,6)::text AS expired_stock_qty,
+              COALESCE((SELECT SUM(COALESCE(lot_balance.on_hand_qty_base,0)) FILTER (WHERE il.expiry_date BETWEEN (now() AT TIME ZONE o.timezone_name)::date AND (now() AT TIME ZONE o.timezone_name)::date + 30) FROM gcims.inventory_lots il
+             LEFT JOIN gcims.v_stock_on_hand lot_balance
+               ON lot_balance.company_id=il.company_id AND lot_balance.outlet_id=sl.outlet_id
+              AND lot_balance.stock_location_id=il.stock_location_id AND lot_balance.inventory_item_id=il.inventory_item_id
+              AND lot_balance.lot_id=il.id
+            WHERE ii.track_expiry AND il.company_id=ii.company_id AND il.inventory_item_id=ii.id AND il.stock_location_id=sl.id),0)::numeric(18,6)::text AS expiring_soon_stock_qty
          FROM gcims.inventory_items ii
          JOIN gcims.stock_locations sl ON sl.company_id=ii.company_id AND sl.outlet_id=$2 AND sl.is_active
          JOIN gcims.outlets o ON o.company_id=sl.company_id AND o.id=sl.outlet_id
@@ -50,23 +71,9 @@ export async function cashierRoutes(app) {
          LEFT JOIN gcims.inventory_lots lot
            ON lot.company_id=sa.company_id AND lot.inventory_item_id=sa.inventory_item_id
           AND lot.stock_location_id=sa.stock_location_id AND lot.id=sa.lot_id
-         LEFT JOIN LATERAL (
-           SELECT MIN(il.expiry_date) FILTER (WHERE COALESCE(lot_balance.on_hand_qty_base,0)>0) AS earliest_stock_expiry_date,
-                  MIN(il.expiry_date) FILTER (WHERE COALESCE(lot_balance.on_hand_qty_base,0)>0
-                    AND il.expiry_date >= (now() AT TIME ZONE o.timezone_name)::date) AS next_expiry_date,
-                  SUM(COALESCE(lot_balance.on_hand_qty_base,0)) FILTER (WHERE il.expiry_date < (now() AT TIME ZONE o.timezone_name)::date) AS expired_stock_qty,
-                  SUM(COALESCE(lot_balance.on_hand_qty_base,0)) FILTER (WHERE il.expiry_date BETWEEN (now() AT TIME ZONE o.timezone_name)::date
-                    AND (now() AT TIME ZONE o.timezone_name)::date + 30) AS expiring_soon_stock_qty
-             FROM gcims.inventory_lots il
-             LEFT JOIN gcims.v_stock_on_hand lot_balance
-               ON lot_balance.company_id=il.company_id AND lot_balance.outlet_id=sl.outlet_id
-              AND lot_balance.stock_location_id=il.stock_location_id AND lot_balance.inventory_item_id=il.inventory_item_id
-              AND lot_balance.lot_id=il.id
-            WHERE ii.track_expiry AND il.company_id=ii.company_id AND il.inventory_item_id=ii.id AND il.stock_location_id=sl.id
-         ) expiry ON TRUE
         WHERE ii.company_id=$1 AND ii.is_active
           AND ($3::text IS NULL OR ii.name ILIKE '%'||$3||'%' OR ii.sku ILIKE '%'||$3||'%' OR ic.name ILIKE '%'||$3||'%')
-        GROUP BY ii.id,ic.name,u.code,sl.id,expiry.earliest_stock_expiry_date,expiry.next_expiry_date,expiry.expired_stock_qty,expiry.expiring_soon_stock_qty
+        GROUP BY ii.id,ic.name,u.code,sl.id
         ORDER BY ii.name,sl.name
         LIMIT 500`,
       [companyId, outletId, parsed.data.q || null]
@@ -78,36 +85,20 @@ export async function cashierRoutes(app) {
     const { companyId, outletId, userId } = request.gcims;
     const result = await db.query(
       `SELECT s.id, s.status, s.opened_at, s.opening_cash_amount,
-              COALESCE(ev.cash_in,0)::bigint AS cash_in_amount,
-              COALESCE(ev.cash_out,0)::bigint AS cash_out_amount,
-              COALESCE(pay.cash_sales,0)::bigint AS cash_sales_amount,
-              s.opening_cash_amount + COALESCE(ev.cash_in,0) - COALESCE(ev.cash_out,0)
-                + COALESCE(pay.cash_sales,0) AS expected_cash_amount
+              COALESCE((SELECT SUM(amount) FILTER (WHERE event_type='cash_in') FROM gcims.cash_drawer_events WHERE company_id=s.company_id AND cashier_shift_id=s.id),0)::bigint AS cash_in_amount,
+              COALESCE((SELECT SUM(amount) FILTER (WHERE event_type='cash_out') FROM gcims.cash_drawer_events WHERE company_id=s.company_id AND cashier_shift_id=s.id),0)::bigint AS cash_out_amount,
+              COALESCE((SELECT SUM(p.amount) FROM gcims.sales_orders o JOIN gcims.payments p ON p.company_id=o.company_id AND p.order_id=o.id WHERE o.company_id=s.company_id AND o.cashier_shift_id=s.id AND p.method='cash' AND p.status='succeeded'),0)::bigint AS cash_sales_amount,
+              s.opening_cash_amount + COALESCE((SELECT SUM(amount) FILTER (WHERE event_type='cash_in') FROM gcims.cash_drawer_events WHERE company_id=s.company_id AND cashier_shift_id=s.id),0) - COALESCE((SELECT SUM(amount) FILTER (WHERE event_type='cash_out') FROM gcims.cash_drawer_events WHERE company_id=s.company_id AND cashier_shift_id=s.id),0)
+                + COALESCE((SELECT SUM(p.amount) FROM gcims.sales_orders o JOIN gcims.payments p ON p.company_id=o.company_id AND p.order_id=o.id WHERE o.company_id=s.company_id AND o.cashier_shift_id=s.id AND p.method='cash' AND p.status='succeeded'),0) AS expected_cash_amount
          FROM gcims.cashier_shifts s
-         LEFT JOIN LATERAL (
-           SELECT SUM(amount) FILTER (WHERE event_type='cash_in') AS cash_in,
-                  SUM(amount) FILTER (WHERE event_type='cash_out') AS cash_out
-             FROM gcims.cash_drawer_events WHERE company_id=s.company_id AND cashier_shift_id=s.id
-         ) ev ON TRUE
-         LEFT JOIN LATERAL (
-           SELECT SUM(p.amount) AS cash_sales
-             FROM gcims.sales_orders o JOIN gcims.payments p ON p.company_id=o.company_id AND p.order_id=o.id
-            WHERE o.company_id=s.company_id AND o.cashier_shift_id=s.id
-              AND p.method='cash' AND p.status='succeeded'
-         ) pay ON TRUE
         WHERE s.company_id=$1 AND s.outlet_id=$2 AND s.cashier_user_id=$3 AND s.status='open'`,
       [companyId, outletId, userId]
     );
     const shift = result.rows[0] ?? null;
     const drafts = shift ? await db.query(
       `SELECT o.id,o.order_number,o.status,o.grand_total_amount::text,
-              latest_payment.status AS payment_status,o.updated_at
+              (SELECT p.status FROM gcims.payments p WHERE p.company_id=o.company_id AND p.order_id=o.id ORDER BY p.created_at DESC,p.id DESC LIMIT 1) AS payment_status,o.updated_at
          FROM gcims.sales_orders o
-         LEFT JOIN LATERAL (
-           SELECT p.status FROM gcims.payments p
-            WHERE p.company_id=o.company_id AND p.order_id=o.id
-            ORDER BY p.created_at DESC,p.id DESC LIMIT 1
-         ) latest_payment ON TRUE
         WHERE o.company_id=$1 AND o.outlet_id=$2 AND o.cashier_shift_id=$3
           AND o.status IN ('draft','pending_payment')
         ORDER BY o.updated_at DESC,o.id DESC`,

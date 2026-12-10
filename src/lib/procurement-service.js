@@ -67,21 +67,19 @@ export async function listSuppliers({ companyId, q, includeInactive = false, lim
 export async function listProcurementInventoryItems({ companyId }) {
   const result = await db.query(
     `SELECT i.id,i.sku,i.name,i.base_uom_id,u.code AS base_uom_code,i.track_lot,i.track_expiry,
-            jsonb_agg(DISTINCT jsonb_build_object('id',units.uom_id,'code',units.code,'name',units.name)) AS purchase_uoms
+            (SELECT json_group_array(json_object('id',units.uom_id,'code',units.code,'name',units.name))
+               FROM (SELECT i.base_uom_id AS uom_id,u.code,u.name
+                     UNION
+                     SELECT c.from_uom_id,pu.code,pu.name
+                       FROM gcims.item_uom_conversions c JOIN gcims.uoms pu ON pu.id=c.from_uom_id
+                      WHERE c.company_id=i.company_id AND c.inventory_item_id=i.id
+                        AND c.valid_from<=CURRENT_DATE AND (c.valid_to IS NULL OR c.valid_to>=CURRENT_DATE)) units) AS purchase_uoms
        FROM gcims.inventory_items i
        JOIN gcims.uoms u ON u.id=i.base_uom_id
-       LEFT JOIN LATERAL (
-         SELECT i.base_uom_id AS uom_id,u.code,u.name
-         UNION
-         SELECT c.from_uom_id,pu.code,pu.name
-           FROM gcims.item_uom_conversions c JOIN gcims.uoms pu ON pu.id=c.from_uom_id
-          WHERE c.company_id=i.company_id AND c.inventory_item_id=i.id
-            AND c.valid_from<=CURRENT_DATE AND (c.valid_to IS NULL OR c.valid_to>=CURRENT_DATE)
-       ) units ON TRUE
       WHERE i.company_id=$1 AND i.is_active=TRUE
       GROUP BY i.id,u.code,u.name ORDER BY i.name,i.sku`, [companyId]
   );
-  return { data: result.rows };
+  return { data: result.rows.map((row) => ({ ...row, purchase_uoms: row.purchase_uoms ? JSON.parse(row.purchase_uoms) : [] })) };
 }
 
 export async function createSupplier({ companyId, userId, body }) {
@@ -194,17 +192,11 @@ export async function getPurchaseOrder({ companyId, outletId, poId }) {
   const po = await loadPurchaseOrder(db, { companyId, outletId, poId });
   const lines = await db.query(
     `SELECT poi.*,i.sku,u.code AS purchase_uom_code,u.name AS purchase_uom_name,
-            COALESCE(received.received_qty,0)::numeric(18,6)::text AS quantity_received_purchase_uom,
-            GREATEST(poi.quantity_ordered-COALESCE(received.received_qty,0),0)::numeric(18,6)::text AS quantity_outstanding_purchase_uom
+            COALESCE((SELECT SUM(gri.quantity_received_purchase_uom) FROM gcims.goods_receipt_items gri JOIN gcims.goods_receipts gr ON gr.company_id=gri.company_id AND gr.id=gri.goods_receipt_id WHERE gri.company_id=poi.company_id AND gri.purchase_order_item_id=poi.id AND gr.status='posted'),0)::numeric(18,6)::text AS quantity_received_purchase_uom,
+            max(poi.quantity_ordered-COALESCE((SELECT SUM(gri.quantity_received_purchase_uom) FROM gcims.goods_receipt_items gri JOIN gcims.goods_receipts gr ON gr.company_id=gri.company_id AND gr.id=gri.goods_receipt_id WHERE gri.company_id=poi.company_id AND gri.purchase_order_item_id=poi.id AND gr.status='posted'),0),0)::numeric(18,6)::text AS quantity_outstanding_purchase_uom
        FROM gcims.purchase_order_items poi
        JOIN gcims.inventory_items i ON i.company_id=poi.company_id AND i.id=poi.inventory_item_id
        JOIN gcims.uoms u ON u.id=poi.purchase_uom_id
-       LEFT JOIN LATERAL (
-         SELECT SUM(gri.quantity_received_purchase_uom) AS received_qty
-           FROM gcims.goods_receipt_items gri
-           JOIN gcims.goods_receipts gr ON gr.company_id=gri.company_id AND gr.id=gri.goods_receipt_id
-          WHERE gri.company_id=poi.company_id AND gri.purchase_order_item_id=poi.id AND gr.status='posted'
-       ) received ON TRUE
       WHERE poi.company_id=$1 AND poi.purchase_order_id=$2
       ORDER BY poi.line_no`, [companyId, poId]
   );
@@ -215,13 +207,9 @@ export async function listPurchaseOrders({ companyId, outletId, status, supplier
   const result = await db.query(
     `SELECT po.id,po.po_number,po.status,po.ordered_at,po.expected_at,po.total_amount,po.currency_code,
             s.id AS supplier_id,s.code AS supplier_code,s.name AS supplier_name,
-            COALESCE(received.received_lines,0)::integer AS received_lines
+            COALESCE((SELECT COUNT(*) FROM gcims.goods_receipts gr WHERE gr.company_id=po.company_id AND gr.purchase_order_id=po.id AND gr.status='posted'),0)::integer AS received_lines
        FROM gcims.purchase_orders po
        JOIN gcims.suppliers s ON s.company_id=po.company_id AND s.id=po.supplier_id
-       LEFT JOIN LATERAL (
-         SELECT COUNT(*) AS received_lines FROM gcims.goods_receipts gr
-          WHERE gr.company_id=po.company_id AND gr.purchase_order_id=po.id AND gr.status='posted'
-       ) received ON TRUE
       WHERE po.company_id=$1 AND po.outlet_id=$2
         AND ($3::text IS NULL OR po.status=$3)
         AND ($4::uuid IS NULL OR po.supplier_id=$4)
@@ -542,21 +530,14 @@ export async function transitionGoodsReceipt({companyId,outletId,receiptId,userI
           throw conflict('RECEIPT_LOT_LINK_MISMATCH', 'Lot pada baris goods receipt tidak sesuai dengan lot hasil posting.');
         }
         if (!line.lot_id && lotId) {
-          await client.query("SELECT set_config('gcims.allow_goods_receipt_lot_link','on',true)");
           await client.query('UPDATE gcims.goods_receipt_items SET lot_id=$3 WHERE company_id=$1 AND id=$2',[companyId,line.id,lotId]);
         }
       }
-      await client.query("SELECT set_config('gcims.allow_goods_receipt_lot_link','off',true)");
       await client.query(`UPDATE gcims.goods_receipts SET status='posted',posted_at=now() WHERE company_id=$1 AND id=$2`,[companyId,receiptId]);
       const summary=await client.query(
         `SELECT COALESCE(SUM(poi.quantity_ordered),0)::numeric(18,6)::text AS ordered,
-                COALESCE(SUM(received.received_qty),0)::numeric(18,6)::text AS received
+                COALESCE(SUM((SELECT SUM(gri.quantity_received_purchase_uom) FROM gcims.goods_receipt_items gri JOIN gcims.goods_receipts gr2 ON gr2.company_id=gri.company_id AND gr2.id=gri.goods_receipt_id WHERE gri.company_id=poi.company_id AND gri.purchase_order_id=poi.purchase_order_id AND gri.purchase_order_item_id=poi.id AND gr2.status='posted')),0)::numeric(18,6)::text AS received
            FROM gcims.purchase_order_items poi
-           LEFT JOIN LATERAL (
-             SELECT SUM(gri.quantity_received_purchase_uom) AS received_qty
-               FROM gcims.goods_receipt_items gri JOIN gcims.goods_receipts gr2 ON gr2.company_id=gri.company_id AND gr2.id=gri.goods_receipt_id
-              WHERE gri.company_id=poi.company_id AND gri.purchase_order_id=poi.purchase_order_id AND gri.purchase_order_item_id=poi.id AND gr2.status='posted'
-           ) received ON TRUE
           WHERE poi.company_id=$1 AND poi.purchase_order_id=$2`,[companyId,gr.purchase_order_id]);
       const receivedUnits=decimalToUnits(summary.rows[0].received,6,{allowZero:true});
       const orderedUnits=decimalToUnits(summary.rows[0].ordered,6,{allowZero:true});
