@@ -23,6 +23,13 @@ if (args.includes('--dry-run')) {
 
 await initDatabase();
 try {
+  const existingUsers = query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").rows[0]?.sql;
+  if (existingUsers && !/\bemail\b/i.test(existingUsers)) {
+    throw new Error(
+      'File database ini memakai skema lama (0000_sqlite_offline_first.sql) yang tidak kompatibel. ' +
+      'Pindahkan/ganti nama file DB_PATH tersebut, lalu jalankan migrasi ulang pada file baru.'
+    );
+  }
   execScript(fs.readFileSync(SCHEMA, 'utf8'));
   execScript(`CREATE TABLE IF NOT EXISTS schema_meta (
       key TEXT PRIMARY KEY,

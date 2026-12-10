@@ -127,6 +127,12 @@ CREATE TABLE IF NOT EXISTS inventory_items (
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     brand TEXT,
+    division TEXT,
+    item_type TEXT,
+    subcategory TEXT,
+    specification TEXT,
+    canonical_name TEXT,
+    reference_status TEXT,
     UNIQUE (company_id, sku),
     UNIQUE (company_id, id)
 );
@@ -142,6 +148,7 @@ CREATE TABLE IF NOT EXISTS item_uom_conversions (
     created_by TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     conversion_basis TEXT NOT NULL DEFAULT 'same_dimension',
+    conversion_note TEXT,
     UNIQUE (company_id, inventory_item_id, from_uom_id, valid_from)
 );
 
@@ -219,6 +226,8 @@ CREATE TABLE IF NOT EXISTS menu_variants (
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     is_test_price INTEGER NOT NULL DEFAULT 0,
     product_type TEXT NOT NULL DEFAULT 'prepared',
+    retail_inventory_item_id TEXT,
+    retail_quantity_base NUMERIC NOT NULL DEFAULT 1,
     UNIQUE (menu_id, code),
     UNIQUE (company_id, id)
 );
@@ -325,6 +334,7 @@ CREATE TABLE IF NOT EXISTS purchase_orders (
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     idempotency_key TEXT,
+    idempotency_request_hash TEXT,
     UNIQUE (outlet_id, po_number),
     UNIQUE (company_id, id),
     UNIQUE (company_id, outlet_id, id)
@@ -364,6 +374,7 @@ CREATE TABLE IF NOT EXISTS goods_receipts (
     posted_at TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     idempotency_key TEXT,
+    idempotency_request_hash TEXT,
     UNIQUE (outlet_id, receipt_number),
     UNIQUE (company_id, id),
     UNIQUE (company_id, id, outlet_id)
@@ -385,7 +396,11 @@ CREATE TABLE IF NOT EXISTS goods_receipt_items (
     unit_cost_base_amount INTEGER,
     rejection_reason TEXT,
     notes TEXT,
-    purchase_order_id TEXT
+    purchase_order_id TEXT,
+    received_lot_code TEXT,
+    supplier_lot_code TEXT,
+    manufactured_at TEXT,
+    expiry_date TEXT
 );
 
 CREATE TABLE IF NOT EXISTS sales_orders (

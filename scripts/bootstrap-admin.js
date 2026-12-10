@@ -38,6 +38,9 @@ const permissions = [
   ['admin.menu.read', 'admin', 'Melihat menu dan BOM'],
   ['admin.menu.update', 'admin', 'Mengubah menu dan BOM'],
   ['admin.dashboard.read', 'admin', 'Melihat dashboard operasional'],
+  ['admin.users.read', 'admin', 'Melihat daftar akun'],
+  ['admin.users.manage', 'admin', 'Mengelola akun admin dan kasir'],
+  ['admin.sales.read', 'admin', 'Melihat laporan penjualan dan shift'],
   ['procurement.supplier.read', 'procurement', 'Melihat data supplier'],
   ['procurement.supplier.write', 'procurement', 'Membuat dan mengubah data supplier'],
   ['procurement.catalog.read', 'procurement', 'Melihat katalog item supplier'],
@@ -119,8 +122,8 @@ try {
     const roleId = role.rows[0].id;
     await db.query(
       `INSERT INTO gcims.role_permissions (role_id, permission_id)
-       SELECT $1, id FROM gcims.permissions
-       ON CONFLICT DO NOTHING`, [roleId]
+       SELECT $1, p.id FROM gcims.permissions p
+        WHERE NOT EXISTS (SELECT 1 FROM gcims.role_permissions rp WHERE rp.role_id = $1 AND rp.permission_id = p.id)`, [roleId]
     );
     const cashierRole = await db.query(
       `INSERT INTO gcims.roles (company_id, code, name, description, scope, is_system_role)
@@ -131,13 +134,13 @@ try {
     );
     await db.query(
       `INSERT INTO gcims.role_permissions (role_id, permission_id)
-       SELECT $1, id FROM gcims.permissions
-        WHERE code IN (
+       SELECT $1, p.id FROM gcims.permissions p
+        WHERE p.code IN (
           'pos.catalog.read','pos.order.create','pos.order.read','pos.order.update',
           'pos.payment.create','pos.payment.read','pos.payment.cancel','pos.receipt.read',
           'pos.shift.read','pos.shift.write','pos.cash_drawer.write'
         )
-       ON CONFLICT DO NOTHING`, [cashierRole.rows[0].id]
+          AND NOT EXISTS (SELECT 1 FROM gcims.role_permissions rp WHERE rp.role_id = $1 AND rp.permission_id = p.id)`, [cashierRole.rows[0].id]
     );
     await db.query(
       `INSERT INTO gcims.user_role_assignments (company_id, user_id, role_id, outlet_id)

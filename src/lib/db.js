@@ -106,7 +106,10 @@ function convertSql(sql, params = []) {
       return '?';
     });
   if (!sawPgPlaceholder) {
-    for (const value of params) bound.push(normalizeParam(value));
+    // '?' style (or no placeholders left after advisory-lock removal): bind
+    // only as many params as there are '?' markers.
+    const qCount = (out.match(/\?/g) ?? []).length;
+    for (const value of params.slice(0, qCount)) bound.push(normalizeParam(value));
   }
 
   out = out.replace(/\bgcims\./gi, '');
@@ -118,6 +121,7 @@ function convertSql(sql, params = []) {
   out = out.replace(/jsonb_build_object\(/gi, 'json_object(');
   out = out.replace(/json_build_object\(/gi, 'json_object(');
   out = out.replace(/\s+FOR\s+(UPDATE|SHARE)(\s+OF\s+[\w.]+)?(\s+SKIP\s+LOCKED)?/gi, '');
+  out = out.replace(/\bUPDATE\s+(\w+)\s+(?!SET\b)([a-zA-Z_]\w*)\s+SET\b/gi, 'UPDATE $1 AS $2 SET');
   out = out.replace(/\bIS\s+NOT\s+DISTINCT\s+FROM\b/gi, 'IS');
   out = out.replace(/\bIS\s+DISTINCT\s+FROM\b/gi, 'IS NOT');
   out = out.replace(/split_part\(([\w.]+),\s*'@',\s*1\)/gi,
@@ -184,14 +188,18 @@ const MUTATION = /\b(INSERT\s+INTO|UPDATE\s+["\w]+|DELETE\s+FROM)\b/i;
 
 function runConverted(sql, params) {
   const converted = convertSql(sql, params);
-  const stmt = db.prepare(converted.sql);
+  let stmt = null;
   try {
+    stmt = db.prepare(converted.sql);
     if (converted.params.length) stmt.bind(converted.params);
     const rows = [];
     while (stmt.step()) rows.push(stmt.getAsObject());
     return { rows, rowCount: rows.length, convertedSql: converted.sql };
+  } catch (error) {
+    console.error('DBSQLERR', error.message, '||', converted.sql.slice(0, 400), '|| nparams', converted.params.length);
+    throw error;
   } finally {
-    stmt.free();
+    if (stmt) stmt.free();
   }
 }
 

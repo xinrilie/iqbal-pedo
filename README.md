@@ -1,37 +1,66 @@
 # GCIMS POS & Inventory MVP
 
-Prototype point of sale and inventory system for a café and convenience store. One cashier catalog supports prepared café products with recipes and retail products linked to inventory SKUs.
+Prototype point of sale and inventory system for a single café outlet, offline-first:
+one local SQLite file, no database server. One cashier catalog supports prepared café
+products with recipes (BOM) and retail products linked to inventory SKUs.
 
-> **Prototype only.** Cash payment is test-only and is guarded to a local database named `db_gcims_test`. Do not deploy this setup for real payments or production use.
+> **Prototype only.** Cash payment confirmation is test-only (flag
+> `GCIMS_ALLOW_TEST_ONLY_PAYMENT=true`, never in production). Do not deploy this
+> setup for real payments or production use.
 
 ## Stack
 
 - **Backend:** Node.js 22+, JavaScript ES modules, Fastify 5.
-- **Frontend:** plain HTML, CSS, and browser JavaScript served by Fastify; no frontend framework or bundler.
-- **Database:** PostgreSQL 15+ using `pg` and parameterized SQL; no ORM.
-- **Validation and security:** Zod, bcrypt password hashes, HttpOnly JWT session cookies with CSRF protection, role/permission checks, Helmet, CORS allowlist, and rate limits.
+- **Frontend:** plain HTML, CSS, and browser JavaScript served by Fastify.
+- **Database:** SQLite single file via `sql.js` (`DB_PATH`, default
+  `./db/gcims_offline.db`). The `src/lib/db.js` adapter exposes the pg-style
+  `{ query, exec }` client the services were written against and translates the
+  PostgreSQL dialect they use (casts, `gcims.` schema prefix, `now()`, …) to SQLite.
+- **Validation and security:** Zod, bcrypt password hashes, HttpOnly JWT session
+  cookies with CSRF protection, DB-backed role/permission checks (company + outlet
+  scope), Helmet, CORS allowlist, and rate limits.
 
-Authentication is implemented. Login checks an active account and company/outlet membership, then sets a short-lived JWT in an `HttpOnly`, `SameSite=Strict` cookie (default 15 minutes; `Secure` in production). State-changing browser requests must include a CSRF token held in memory. Protected API routes verify account, membership, session version, and permissions such as `pos.order.create` or `admin.inventory.read`. Bearer-token authentication is disabled; old tokens stored by previous builds are rejected. The prototype bootstrap can create `admin` / `admin` only when connected to `db_gcims_test`; change that password before sharing the database and never use those credentials outside local testing.
+Authentication is DB-backed: login resolves the user's company/outlet membership
+(only active companies/outlets/accounts can sign in), sets a short-lived JWT in an
+HttpOnly `SameSite=Strict` cookie (default 15 minutes; `Secure` in production), and
+every protected route re-checks account status, membership, `auth_token_version`
+(session revocation), and permissions such as `pos.order.create` or
+`admin.inventory.read`. Logout and admin password/status changes revoke sessions by
+bumping `auth_token_version`. Procurement and stocktake approvals use maker-checker.
 
-The admin panel includes cashier/admin accounts, product and BOM management, inventory filters, stock ledger, stocktake approval/posting, supplier catalog, purchase orders, and goods receipt posting. Account password/status changes revoke existing JWT sessions. Procurement and stocktake approvals use maker-checker checks. The kitchen display is currently API-only; it does not yet have a dedicated staff screen.
+The admin panel includes cashier/admin accounts, product and BOM management,
+inventory filters, stock ledger, stocktake approval/posting, supplier catalog,
+purchase orders, and goods receipt posting. The kitchen display is API-only.
 
 ## Quick start
 
-Requirements: Node.js 22+, npm, and PostgreSQL. In PowerShell on Windows, use `npm.cmd` if the execution policy blocks `npm.ps1`.
+Requirements: Node.js 22+ and npm. On Windows PowerShell use `npm.cmd` if the
+execution policy blocks `npm.ps1`.
 
 ```powershell
 npm ci
 Copy-Item .env.example .env
-# Edit .env: set DATABASE_URL and a private JWT_SECRET (at least 32 characters).
+# Edit .env: set DB_PATH and a private JWT_SECRET (at least 32 characters).
+npm.cmd run db:migrate -- --dry-run
+npm.cmd run db:migrate
+npm.cmd run bootstrap:admin
 npm.cmd run check
+npm.cmd test
 npm.cmd run dev
 ```
 
-Before starting the server for the first time, set up an empty local/test database by following [`db/README.md`](db/README.md). Then provision the prototype account and outlet with `npm.cmd run bootstrap:admin`. The bootstrap script refuses to run unless the active database is named exactly `db_gcims_test`.
+> **Upgrading from the old offline schema?** Earlier `gcims_offline.db` /
+> `db_gcims_test.db` files were built from `0000_sqlite_offline_first.sql`, whose
+> schema is incompatible with the current one. Move those files aside first;
+> `db:migrate` refuses to apply the new schema on top of them.
 
-Open `http://127.0.0.1:3000/`. Login sends Admin to `/admin` and Cashier to `/pos`. Use `npm.cmd test` to run the automated unit and source-contract tests.
+Open `http://127.0.0.1:3000/`. Login sends Admin to `/admin` and Cashier to `/pos`.
+The bootstrap creates the prototype account `admin@local.test` / `admin` unless
+`ADMIN_EMAIL`/`ADMIN_NAME`/`ADMIN_PASSWORD` are all set — change it before sharing
+the database file, and never use it outside local testing.
 
-GitHub Actions runs `npm ci`, `npm run check`, and `npm test` on pushes and pull requests targeting `main`. A pull request that fails these checks should be fixed before merge.
+GitHub Actions runs `npm ci`, `npm run check`, and `npm test` on pushes and pull
+requests targeting `main`.
 
 ## Project map
 
@@ -39,40 +68,42 @@ GitHub Actions runs `npm ci`, `npm run check`, and `npm test` on pushes and pull
 | --- | --- |
 | `src/` | Fastify app, authentication, API routes, and business services |
 | `public/` | POS, Admin, login pages, styles, browser JavaScript, and local assets |
-| `db/migrations/` | Ordered, append-only PostgreSQL schema migrations |
-| `db/seeds/` | Permission and optional test/demo catalog data |
-| `db/preflight/` | Read-only checks required before selected migrations |
-| `db/dev/` | Explicitly test-only stock fixtures |
-| `db/checks/` | Read-only database inspection queries |
-| `scripts/` | Migration runner, encrypted database backup/restore, admin bootstrap, and reference-catalog seed generator |
-| `tests/` | Unit and source-contract tests |
-| `reference/` | API contracts, architecture, scope, and acceptance notes |
-| `docs/` | Product, procurement, COBIT audit, and operational procedures/evidence templates |
-| `desain/` | UI design references |
+| `db/sqlite_schema.sql` | Active SQLite schema (source of truth for `db:migrate`) |
+| `db/migrations/`, `db/seeds/`, `db/preflight/` | Legacy PostgreSQL artifacts kept as reference; not applied |
+| `scripts/` | SQLite migration runner, encrypted backup/restore, admin bootstrap |
+| `tests/` | Unit, source-contract, and db-adapter integration tests |
+| `reference/`, `docs/` | API contracts, design notes, operational procedures |
 
 ## Database changes
 
-Start with [`db/README.md`](db/README.md) for the canonical setup order and PowerShell commands. Never replay the baseline schema or an already applied migration on a database with data. Treat numbered migrations as immutable after sharing: make the next numbered migration for every schema change. Keep seeds, preflight checks, and test fixtures separate from migrations.
+See [`db/README.md`](db/README.md). The migration runner applies
+`db/sqlite_schema.sql` idempotently; schema edits are made there directly (single
+outlet file — no numbered migration chain). `npm run db:migrate -- --dry-run` prints
+the target and plan without touching the file. Backups are encrypted SQLite copies
+(`npm run db:backup` / `db:restore`, needs `GCIMS_BACKUP_KEY`).
 
-The current schema sequence is migrations `0001`–`0013`. Use `npm run db:migrate -- --dry-run` to inspect the target and pending plan, then `npm run db:migrate` to apply interactively. The runner records schema versions/checksums and stops on unexpected database state or failed preflight. See [`docs/operations-level2.md`](docs/operations-level2.md) for backup, restore, release/UAT and incident procedures. Applying a migration changes the database schema; verify the target and backup before proceeding.
+Known limit: the Plan-workbook catalog seed
+(`db/seeds/seed_ready_operational_catalog.sql`, PostgreSQL) has not been ported to
+SQLite yet — create the catalog through the admin panel for now.
 
 ## Useful commands
 
 ```bash
-npm run check       # JavaScript syntax checks
-npm test            # unit and source-contract tests
-npm run dev         # local development server with watch mode
-npm start           # start the server
-npm run db:migrate -- --dry-run # inspect migration plan
-npm run db:backup    # create encrypted PostgreSQL backup
-npm run db:restore -- ./backups/NAMA_FILE_ENKRIPSI.gcims.enc # ganti dengan path backup yang sebenarnya
+npm run check        # JavaScript syntax checks
+npm test             # unit, contract, and adapter tests
+npm run dev          # local development server with watch mode
+npm start            # start the server
+npm run db:migrate -- --dry-run
+npm run db:migrate
+npm run db:backup
+npm run db:restore -- ./backups/NAMA_FILE.gcims.enc
 ```
 
 ## Collaboration and safety
 
-- Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a branch or changing database files.
-- `.env`, backups, dumps, local logs, and `node_modules` are excluded by `.gitignore`. Commit `.env.example`, never `.env`.
-- Do not upload database dumps, credentials, customer data, or source workbooks. Rotate credentials if they were ever shared or committed.
-- Payments are not connected to a production provider. The test cash-payment flag must stay off outside local tests.
-- Current feature coverage and known limits are summarized in [`reference/implementation_scope.md`](reference/implementation_scope.md) and [`docs/GCIMS_Procurement_Backlog_Sesi4.md`](docs/GCIMS_Procurement_Backlog_Sesi4.md).
-- Earlier audit and patch reports are retained under [`docs/archive/`](docs/archive/README.md).
+- Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a branch.
+- `.env`, the SQLite file, backups, and `node_modules` are excluded by `.gitignore`.
+  Commit `.env.example`, never `.env`. The database file contains password hashes
+  and business data — treat it like a credential.
+- Payments are not connected to a production provider. QRIS/card/transfer return
+  `PAYMENT_PROVIDER_NOT_CONFIGURED`.
