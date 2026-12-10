@@ -520,3 +520,8 @@ select:focus-visible, a:focus-visible { outline: 3px solid #6f321e; outline-offs
 .print-btn{background:#fff;border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-weight:700;cursor:pointer}
 .history-actions{display:flex;gap:8px;align-items:center}
 
+
+.product-monogram{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:46px;font-weight:800;letter-spacing:.02em;color:rgba(255,255,255,.95);text-shadow:0 2px 12px rgba(60,35,10,.35)}
+.history-card span{font-size:10px}
+.nav-icon svg{display:block;margin:0 auto}
+

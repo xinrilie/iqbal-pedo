@@ -13,6 +13,7 @@ async function startApp(){
   $('#user-name').textContent=session.user?.full_name??'Admin';$('#user-avatar').textContent=[...(session.user?.full_name??'A')][0]?.toUpperCase()??'A';
   const now=new Date();$('#today-label').textContent=new Intl.DateTimeFormat('id-ID',{dateStyle:'medium'}).format(now);$('#today-chip').textContent=new Intl.DateTimeFormat('id-ID',{dateStyle:'full'}).format(now);
   const page=location.pathname.split('/')[2]||'dashboard';showPage(page);
+  if(page!=='dashboard')loadDashboard().catch(()=>{});
   if(page==='dashboard')await loadDashboard();else if(page==='inventory')await loadInventory();else if(page==='ledger'){setLedgerDefaults();ledgerQuery=ledgerFiltersFromForm();await loadLedger();}else if(page==='stocktakes')await loadStocktakes();else if(page==='suppliers')await loadSuppliers();else if(page==='purchase-orders')await loadPurchaseOrders();else if(page==='goods-receipts')await loadGoodsReceipts();else if(page==='menus')await loadMenus();else if(page==='expenses'){setDefaultDates('#expenses-filter');await loadExpenses();}else{await loadCashiers();if(page==='cashiers')await loadAdmins();if(page==='sales')await loadSales();if(page==='shifts')await loadShifts();}
 }
 async function login(event){

@@ -54,23 +54,17 @@ function artClass(id) {
 }
 
 function imageMarkup(product) {
-  if(product.product_type==='retail')return '<span class="retail-art-icon" aria-hidden="true">▤</span>';
+  const initials = String(product.menu.menu_name ?? '?').trim().split(/\s+/).slice(0, 2).map((word) => word[0] ?? '').join('').toUpperCase() || '?';
+  const monogram = `<span class="product-monogram" aria-hidden="true">${escapeHtml(initials)}</span>`;
+  if (product.product_type === 'retail') return monogram;
   const imageUrl = product.menu.image_url;
   if (imageUrl) {
     try {
       const resolved = new URL(imageUrl, window.location.origin);
       if (resolved.origin === window.location.origin) return `<img class="product-photo" src="${escapeHtml(resolved.pathname + resolved.search)}" alt="" loading="lazy">`;
-    } catch { /* Use the local design artwork when the stored image URL is invalid. */ }
+    } catch { /* Fall through to the monogram placeholder. */ }
   }
-  const name = String(product.menu.menu_name ?? '').toLocaleLowerCase('id');
-  const file = name.includes('macchiato') ? 'caramel-macchiato'
-    : name.includes('latte') ? 'latte'
-      : name.includes('americano') ? 'americano'
-        : name.includes('cappuccino') ? 'cappuccino'
-          : name.includes('flat white') ? 'flat-white'
-            : name.includes('susu') || name.includes('aren') ? 'kopi-susu'
-              : ['caramel-macchiato','latte','americano','cappuccino','flat-white','kopi-susu'][artClass(product.menu.menu_id).slice(-1) - 1];
-  return `<img class="product-photo" src="/pos-assets/${file}.jpg" alt="" loading="lazy">`;
+  return monogram;
 }
 
 function renderMenuGrid() {

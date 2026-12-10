@@ -164,3 +164,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .low-stock-panel tbody tr:has(.table-empty) { display: block; }
   .low-stock-panel .table-empty { display: block; padding: 20px 14px; }
 }
+
+#expense-create-form{max-width:600px}
+.admin-nav a{min-height:34px}
+.admin-nav{gap:2px;margin-top:16px}
+.outlet-card{margin-top:16px}
+.admin-brand small,.outlet-card small,.admin-nav>small,.user-badge small{font-size:10px}
+.admin-nav a{font-size:12px}
+.admin-nav a em{font-size:9px}
+.admin-nav a>span svg{display:block;margin:0 auto}
+

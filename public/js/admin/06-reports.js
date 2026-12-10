@@ -46,7 +46,7 @@ async function loadSales(){
     $('#error-banner').classList.add('hidden');
   }catch(error){body.innerHTML=`<tr><td colspan="7" class="table-empty">${escapeHtml(error.message)}</td></tr>`;}
 }
-async function loadExpenses(){
+async function loadExpenses(){const expenseDate=$('#expense-create-form [name=expense_date]');if(expenseDate&&!expenseDate.value)expenseDate.value=new Date().toLocaleDateString('en-CA');
   const body=$('#expenses-body');if(!body)return;body.innerHTML='<tr><td colspan="6" class="table-empty">Memuat pengeluaran…</td></tr>';
   try{
     const result=await request(`/admin/expenses?${queryFromForm($('#expenses-filter'))}`);

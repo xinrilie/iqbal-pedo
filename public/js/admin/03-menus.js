@@ -3,7 +3,7 @@ function renderMenuDetail(menuId){
   const variants=adminMenus.filter((row)=>row.menu_id===menuId);const menu=variants[0];const detail=$('#menu-detail');
   if(!menu){detail.innerHTML='<div class="empty-state"><strong>Menu tidak ditemukan</strong></div>';return;}
   const canUpdate=adminPermissions.includes('admin.menu.update');
-  detail.innerHTML=`<header class="panel-heading"><div><p class="eyebrow">${escapeHtml(menu.category_name??'Tanpa kategori')}</p><h2>${escapeHtml(menu.menu_name)}</h2><p>${escapeHtml(menu.menu_code)} · ${menu.menu_active?'Aktif':'Nonaktif'}</p></div>${canUpdate?`<button class="small-button danger-button menu-delete-button" type="button" data-delete-menu="${escapeHtml(menu.menu_id)}">Hapus menu</button>`:''}</header>${variants.map((variant)=>{
+  detail.innerHTML=`<header class="panel-heading"><div><p class="eyebrow">${menu.category_name ? escapeHtml(menu.category_name) : 'Katalog'}</p><h2>${escapeHtml(menu.menu_name)}</h2><p>${escapeHtml(menu.menu_code)} · ${menu.menu_active?'Aktif':'Nonaktif'}</p></div>${canUpdate?`<button class="small-button danger-button menu-delete-button" type="button" data-delete-menu="${escapeHtml(menu.menu_id)}">Hapus menu</button>`:''}</header>${variants.map((variant)=>{
     const available=variant.menu_active&&variant.variant_active&&variant.outlet_available&&(variant.product_type!=='retail'||variant.retail_item_active);
     const items=variant.recipe_items??[];
     const sourceNote=String(variant.version_notes??'').split('Preparation only, no inventory SKU:').pop();
@@ -18,7 +18,7 @@ function renderMenuList(query=''){
   const list=$('#admin-menu-list');const groups=new Map();for(const row of adminMenus){const key=row.menu_id;if(!groups.has(key))groups.set(key,row);}
   const menus=[...groups.values()].filter((row)=>`${row.menu_name} ${row.category_name??''} ${row.menu_code}`.toLowerCase().includes(query.trim().toLowerCase()));
   $('#menu-count').textContent=`${groups.size} produk · ${adminMenus.length} varian`;
-  list.innerHTML=menus.length?menus.map((row)=>`<button class="admin-menu-option ${row.menu_id===selectedMenuId?'selected':''}" type="button" data-menu-select="${escapeHtml(row.menu_id)}"><span><strong>${escapeHtml(row.menu_name)}</strong><small>${escapeHtml(row.category_name??'Tanpa kategori')} · ${escapeHtml(row.menu_code)}${row.menu_active?'':' · Arsip'}</small></span><small>${adminMenus.filter((item)=>item.menu_id===row.menu_id).length} varian</small></button>`).join(''):'<p class="table-empty">Menu tidak ditemukan.</p>';
+  list.innerHTML=menus.length?menus.map((row)=>`<button class="admin-menu-option ${row.menu_id===selectedMenuId?'selected':''}" type="button" data-menu-select="${escapeHtml(row.menu_id)}"><span><strong>${escapeHtml(row.menu_name)}</strong><small>${row.category_name ? escapeHtml(row.category_name) + ' · ' : ''}${escapeHtml(row.menu_code)}${row.menu_active?'':' · Arsip'}</small></span><small>${adminMenus.filter((item)=>item.menu_id===row.menu_id).length} varian</small></button>`).join(''):'<p class="table-empty">Menu tidak ditemukan.</p>';
 }
 async function loadMenus(){
   $('#admin-menu-list').innerHTML='<p class="table-empty">Memuat menu…</p>';

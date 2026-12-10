@@ -2,7 +2,7 @@
 function renderDashboard(data){
   $('#outlet-name').textContent=data.outlet_name??'Outlet aktif';
   $('#location-count').textContent=`${data.active_stock_locations} lokasi stok aktif`;
-  $('#welcome-title').textContent=`Selamat datang, ${session?.user?.full_name?.split(' ')[0]??'Admin'}.`;
+  $('#welcome-title').textContent=`Selamat datang di ${data.outlet_name??'Outlet'}.`;
   $('#dashboard-subtitle').textContent=`Ringkasan outlet · Data transaksi hari ini`;
   $('#metric-grid').innerHTML=[
     renderMetric('Penjualan hari ini',formatMoney(data.gross_sales_amount),'Dari pembayaran sukses'),

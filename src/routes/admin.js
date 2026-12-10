@@ -101,7 +101,8 @@ export async function adminRoutes(app) {
            LEFT JOIN gcims.outlet_menu_variants omv ON omv.company_id=mv.company_id AND omv.outlet_id=$2 AND omv.menu_variant_id=mv.id
            LEFT JOIN gcims.recipes r ON r.company_id=mv.company_id AND r.menu_variant_id=mv.id
           WHERE m.company_id=$1
-          ORDER BY m.is_active DESC,mc.name NULLS LAST,m.name,mv.is_default DESC,mv.name`, [companyId, outletId]
+          ORDER BY CASE WHEN EXISTS (SELECT 1 FROM gcims.recipe_versions rvx JOIN gcims.recipes rx ON rx.id = rvx.recipe_id WHERE rx.menu_variant_id = mv.id AND rvx.status = 'active' AND rvx.effective_from <= now() AND (rvx.effective_to IS NULL OR rvx.effective_to > now())) THEN 0 ELSE 1 END,
+           mv.is_active DESC, m.is_active DESC, m.name, mv.is_default DESC, mv.name`, [companyId, outletId]
       ),
       db.query(
         `SELECT ii.id,ii.sku,ii.name,u.code AS uom_code
