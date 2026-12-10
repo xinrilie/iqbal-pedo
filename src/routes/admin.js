@@ -652,8 +652,8 @@ export async function adminRoutes(app) {
               (SELECT COUNT(*) FROM item_balances)::integer AS active_inventory_items,
               (SELECT COUNT(*) FROM item_balances WHERE minimum_stock_base > 0 AND on_hand_qty_base < minimum_stock_base)::integer AS low_stock_items,
               (SELECT COUNT(*) FROM gcims.stock_locations WHERE company_id=$1 AND outlet_id=$2 AND is_active)::integer AS active_stock_locations,
-              COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'sku',sku,'name',name,'on_hand_qty_base',on_hand_qty_base::text,'minimum_stock_base',minimum_stock_base::text,'base_uom_code',base_uom_code) ORDER BY (on_hand_qty_base / NULLIF(minimum_stock_base,0)),name)
-                FROM item_balances WHERE minimum_stock_base > 0 AND on_hand_qty_base < minimum_stock_base), '[]'::jsonb) AS low_stock_list`,
+              COALESCE((SELECT json_group_array(json_object('id',id,'sku',sku,'name',name,'on_hand_qty_base',on_hand_qty_base::text,'minimum_stock_base',minimum_stock_base::text,'base_uom_code',base_uom_code))
+                FROM (SELECT id,sku,name,on_hand_qty_base,minimum_stock_base,base_uom_code FROM item_balances WHERE minimum_stock_base > 0 AND on_hand_qty_base < minimum_stock_base ORDER BY (on_hand_qty_base / NULLIF(minimum_stock_base,0)),name)), '[]') AS low_stock_list`,
       [companyId, outletId]
     );
     const row = result.rows[0];
@@ -664,7 +664,7 @@ export async function adminRoutes(app) {
       active_inventory_items: Number(row.active_inventory_items),
       low_stock_items: Number(row.low_stock_items),
       active_stock_locations: Number(row.active_stock_locations),
-      low_stock_list: row.low_stock_list
+      low_stock_list: typeof row.low_stock_list === 'string' ? JSON.parse(row.low_stock_list) : (row.low_stock_list ?? [])
     } };
   });
 

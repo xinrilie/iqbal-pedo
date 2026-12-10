@@ -201,18 +201,9 @@ export async function cashierRoutes(app) {
       if (parsed.data.event_type === 'cash_out') {
         const balance = await client.query(
           `SELECT s.opening_cash_amount
-             + COALESCE(ev.cash_in,0) - COALESCE(ev.cash_out,0) + COALESCE(pay.cash_sales,0) AS amount
+             + COALESCE((SELECT SUM(amount) FILTER (WHERE event_type='cash_in') FROM gcims.cash_drawer_events WHERE company_id=s.company_id AND cashier_shift_id=s.id),0) - COALESCE((SELECT SUM(amount) FILTER (WHERE event_type='cash_out') FROM gcims.cash_drawer_events WHERE company_id=s.company_id AND cashier_shift_id=s.id),0) + COALESCE((SELECT SUM(p.amount) FROM gcims.sales_orders o JOIN gcims.payments p ON p.company_id=o.company_id AND p.order_id=o.id WHERE o.company_id=s.company_id AND o.cashier_shift_id=s.id AND p.method='cash' AND p.status='succeeded'),0) AS amount
              FROM gcims.cashier_shifts s
-             LEFT JOIN LATERAL (
-               SELECT SUM(amount) FILTER (WHERE event_type='cash_in') AS cash_in,
-                      SUM(amount) FILTER (WHERE event_type='cash_out') AS cash_out
-                 FROM gcims.cash_drawer_events WHERE company_id=s.company_id AND cashier_shift_id=s.id
-             ) ev ON TRUE
-             LEFT JOIN LATERAL (
-               SELECT SUM(p.amount) AS cash_sales FROM gcims.sales_orders o
-                 JOIN gcims.payments p ON p.company_id=o.company_id AND p.order_id=o.id
-                WHERE o.company_id=s.company_id AND o.cashier_shift_id=s.id AND p.method='cash' AND p.status='succeeded'
-             ) pay ON TRUE WHERE s.company_id=$1 AND s.id=$2`, [companyId, shift.rows[0].id]
+             WHERE s.company_id=$1 AND s.id=$2`, [companyId, shift.rows[0].id]
         );
         if (parsed.data.amount > Number(balance.rows[0].amount)) throw unprocessable('INSUFFICIENT_DRAWER_CASH', 'Kas keluar melebihi perkiraan saldo laci.');
       }

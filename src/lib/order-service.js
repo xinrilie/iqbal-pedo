@@ -244,11 +244,8 @@ export async function replaceDraftOrderItems({ companyId, outletId, orderId, use
 
 export async function getOrder({ companyId, outletId, orderId }) {
   const header = await db.query(
-    `SELECT o.*, p.status AS payment_status, kt.status AS production_status
+    `SELECT o.*, (SELECT status FROM gcims.payments WHERE order_id = o.id ORDER BY created_at DESC LIMIT 1) AS payment_status, kt.status AS production_status
        FROM gcims.sales_orders o
-       LEFT JOIN LATERAL (
-         SELECT status FROM gcims.payments WHERE order_id = o.id ORDER BY created_at DESC LIMIT 1
-       ) p ON TRUE
        LEFT JOIN gcims.kitchen_tickets kt ON kt.company_id = o.company_id AND kt.order_id = o.id
       WHERE o.company_id = $1 AND o.outlet_id = $2 AND o.id = $3`,
     [companyId, outletId, orderId]
