@@ -1,5 +1,9 @@
 # GCIMS POS & Inventory MVP
 
+[![CI](https://github.com/xinrilie/iqbal-pedo/actions/workflows/ci.yml/badge.svg)](https://github.com/xinrilie/iqbal-pedo/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+[![Node](https://img.shields.io/badge/Node-%3E%3D22-brightgreen)](https://nodejs.org)
+
 Prototype point of sale and inventory system for a single café outlet, offline-first:
 one local SQLite file, no database server. One cashier catalog supports prepared café
 products with recipes (BOM) and retail products linked to inventory SKUs.
@@ -31,6 +35,29 @@ bumping `auth_token_version`. Procurement and stocktake approvals use maker-chec
 The admin panel includes cashier/admin accounts, product and BOM management,
 inventory filters, stock ledger, stocktake approval/posting, supplier catalog,
 purchase orders, and goods receipt posting. The kitchen display is API-only.
+
+## Features
+
+- **Cashier POS** — catalog with stock-aware sellability, shifts with blind-close
+  variance, cart with per-order discounts (percent/fixed, permission-gated),
+  test-only cash payment, receipts, and audited **void bill** with stock restore.
+- **Recipe-driven inventory** — versioned BOM per menu variant (prepared) and
+  retail SKU stock, FEFO lot allocation, time-boxed stock reservations, and an
+  append-only stock ledger as the source of truth.
+- **Procurement & stocktake** — suppliers, purchase orders, goods receipts with
+  partial acceptance/rejection, and maker-checker approvals throughout.
+- **Admin panel** — accounts, menus & BOM management, inventory & ledger,
+  sales/shift reports with CSV export, dashboard.
+- **Offline-first** — one local SQLite file; Plan workbook and SakuPOS sales
+  importers included.
+
+## Screenshots
+
+| Admin dashboard | POS checkout (with discount) |
+| --- | --- |
+| <img src="docs/screenshots/01-admin-dashboard.png" width="420" alt="Admin dashboard"> | <img src="docs/screenshots/02-pos-checkout.png" width="420" alt="POS checkout success"> |
+
+Demo data shown; prices in screenshots are flagged test prices.
 
 ## Quick start
 
@@ -69,10 +96,10 @@ requests targeting `main`.
 | `src/` | Fastify app, authentication, API routes, and business services |
 | `public/` | POS, Admin, login pages, styles, browser JavaScript, and local assets |
 | `db/sqlite_schema.sql` | Active SQLite schema (source of truth for `db:migrate`) |
-| `db/migrations/`, `db/seeds/`, `db/preflight/` | Legacy PostgreSQL artifacts kept as reference; not applied |
-| `scripts/` | SQLite migration runner, encrypted backup/restore, admin bootstrap |
+| `db/legacy-postgres/` | Archived PostgreSQL artifacts (migrations, seeds, preflight, checks, dev fixtures); not applied |
+| `scripts/` | SQLite migration runner, encrypted backup/restore, admin bootstrap, Plan catalog and SakuPOS sales importers (retired scripts in `scripts/legacy/`) |
 | `tests/` | Unit, source-contract, and db-adapter integration tests |
-| `reference/`, `docs/` | API contracts, design notes, operational procedures |
+| `docs/` | Design notes and operational procedures; session-era documents archived under `docs/archive/` |
 
 ## Database changes
 
@@ -110,3 +137,7 @@ npm run db:restore -- ./backups/NAMA_FILE.gcims.enc
   and business data — treat it like a credential.
 - Payments are not connected to a production provider. QRIS/card/transfer return
   `PAYMENT_PROVIDER_NOT_CONFIGURED`.
+
+## License
+
+MIT — see [LICENSE](./LICENSE).

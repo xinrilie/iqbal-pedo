@@ -138,4 +138,4 @@ Secara **teknis**, GCIMS punya kontrol aplikasi yang relevan untuk prototipe dan
 
 - ISACA, [COBIT framework and publications](https://www.isaca.org/resources/cobit).
 - ISACA, [COBIT 2019 design factors](https://www.isaca.org/resources/news-and-trends/industry-news/2019/cobit-design-factors).
-- Repository: [`README.md`](../README.md), [`db/migrations/README.md`](../db/migrations/README.md), [`reference/implementation_scope.md`](../reference/implementation_scope.md), [`docs/GCIMS_Procurement_Backlog_Sesi4.md`](./GCIMS_Procurement_Backlog_Sesi4.md), `src/auth.js`, `src/lib/session-cookie.js`, `src/lib/payment-service.js`, `db/migrations/0001_schema_sesi1.sql`–`0012_auth_session_revocation.sql`, dan `tests/`.
+- Repository: [`README.md`](../README.md), [`db/migrations/README.md`](../../db/legacy-postgres/migrations/README.md), [`reference/implementation_scope.md`](./sesi2-sesi4/implementation_scope.md), [`docs/GCIMS_Procurement_Backlog_Sesi4.md`](../GCIMS_Procurement_Backlog_Sesi4.md), `src/auth.js`, `src/lib/session-cookie.js`, `src/lib/payment-service.js`, `db/migrations/0001_schema_sesi1.sql`–`0012_auth_session_revocation.sql`, dan `tests/`.

@@ -1,7 +1,7 @@
 """Build the static test catalog seed from the two GCIMS reference workbooks.
 
 Requires openpyxl. The workbooks stay outside the repository; the generated SQL
-is reviewed and committed under db/seeds/.
+is reviewed and committed under db/legacy-postgres/seeds/.
 """
 from __future__ import annotations
 
@@ -242,6 +242,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--ready", type=Path, required=True)
     parser.add_argument("--operational", type=Path, required=True)
-    parser.add_argument("--output", type=Path, default=Path("db/seeds/seed_ready_operational_catalog.sql"))
+    parser.add_argument("--output", type=Path, default=Path("db/legacy-postgres/seeds/seed_ready_operational_catalog.sql"))
     args = parser.parse_args()
     build(args.ready, args.operational, args.output)

@@ -8,7 +8,7 @@ Tanggal pemeriksaan: 2026-11-15
 |---|---|---|
 | `npm run check` | **PASS** | Semua file JavaScript yang terdaftar, termasuk inventory service/rules, lolos `node --check`. |
 | `npm test` | **PASS — 22/22** | Unit/regression tests lulus, termasuk exact quantity math dan allocation rules. |
-| OpenAPI YAML parse | **PASS** | `reference/openapi_sesi2.yaml` berhasil diparse sebagai YAML. |
+| OpenAPI YAML parse | **PASS** | `docs/archive/sesi2-sesi4/openapi_sesi2.yaml` berhasil diparse sebagai YAML. |
 | Inventory migration source guards | **PASS** | Tabel reservation, FK scope, active unique index, available view, expiry logic diperiksa secara statis. |
 | Inventory flow source guards | **PASS** | Lock order item, stock availability, FEFO ordering, ledger movement, release helper, dan payment transaction ordering diperiksa. |
 | `npm ls --depth=0` | **PASS** | Dependency tree lengkap dan konsisten. |

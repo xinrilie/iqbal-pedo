@@ -1,0 +1,33 @@
+name: Bug report
+description: Laporkan perilaku yang salah atau error
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Terima kasih sudah melapor. Isi sesingkat dan sejelas mungkin.
+  - type: textarea
+    id: what
+    attributes:
+      label: Apa yang terjadi?
+      description: Langkah reproduksi, hasil aktual, dan hasil yang diharapkan.
+      placeholder: |
+        1. Buka halaman ...
+        2. Klik ...
+        3. Terjadi error ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log / pesan error
+      description: Tempel pesan error relevan. Jangan sertakan secret, token, atau data pelanggan.
+    validations:
+      required: false
+  - type: input
+    id: env
+    attributes:
+      label: Lingkungan
+      description: "Contoh: Windows 11, Node 22, npm.cmd run dev"
+    validations:
+      required: false

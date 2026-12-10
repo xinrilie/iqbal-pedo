@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 const source = async (path) => readFile(resolve(path), 'utf8');
 
 test('Sesi 3 migration persists scoped reservations and their lot allocations', async () => {
-  const migration = await source('db/migrations/0004_inventory_engine_s3.sql');
+  const migration = await source('db/legacy-postgres/migrations/0004_inventory_engine_s3.sql');
   assert.match(migration, /CREATE TABLE IF NOT EXISTS gcims\.stock_reservations/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS gcims\.stock_reservation_lines/);
   assert.match(migration, /FOREIGN KEY \(company_id, outlet_id, order_id\)/);

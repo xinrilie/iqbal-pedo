@@ -1,7 +1,11 @@
 {
   "name": "gcims-backend-mvp",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
+  "description": "GCIMS - offline-first POS & inventory system for a single cafe outlet (Node.js, Fastify, SQLite).",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/xinrilie/iqbal-pedo.git" },
+  "keywords": ["pos", "inventory", "sqlite", "fastify", "cafe", "umkm"],
   "type": "module",
   "engines": {
     "node": ">=22"

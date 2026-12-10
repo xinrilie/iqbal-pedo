@@ -38,7 +38,7 @@ test('admin stocktake and procurement views are routed and permission guarded', 
     readFile(resolve('src/routes/procurement.js'), 'utf8'),
     readFile(resolve('public/admin.html'), 'utf8'),
     readAdminScript(),
-    readFile(resolve('db/migrations/0012_auth_session_revocation.sql'), 'utf8')
+    readFile(resolve('db/legacy-postgres/migrations/0012_auth_session_revocation.sql'), 'utf8')
   ]);
   for (const path of ['/admin/suppliers', '/admin/purchase-orders', '/admin/goods-receipts']) assert.ok(ui.includes(path));
   for (const permission of ['admin.inventory.read', 'admin.inventory.update']) assert.ok(stocktake.includes(permission));

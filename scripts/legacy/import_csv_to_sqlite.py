@@ -18,7 +18,7 @@ import pandas as pd
 DEFAULT_DB = r'D:\Coding\Py\GCIMS_Backend_MVP\db\gcims_offline.db'
 DEFAULT_CSV_DIR = r'D:\Project\Aud\Plan\csv_export'
 
-SCHEMA_FILE = r'D:\Coding\Py\GCIMS_Backend_MVP\db\migrations\0000_sqlite_offline_first.sql'
+SCHEMA_FILE = r'D:\Coding\Py\GCIMS_Backend_MVP\db\legacy-postgres\migrations\0000_sqlite_offline_first.sql'
 
 
 def log(msg):

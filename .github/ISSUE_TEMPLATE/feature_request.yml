@@ -1,0 +1,25 @@
+name: Feature request
+description: Usulkan fitur atau perbaikan
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Masalah / kebutuhan
+      description: Situasi operasional apa yang belum ter-cover?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Usulan
+      description: Perilaku yang diharapkan, termasuk aturan bisnis dan batasannya.
+    validations:
+      required: false
+  - type: textarea
+    id: alternative
+    attributes:
+      label: Alternatif
+      description: Cara lain yang sudah dipertimbangkan, bila ada.
+    validations:
+      required: false

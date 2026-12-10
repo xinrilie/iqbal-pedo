@@ -100,7 +100,7 @@ Kesimpulan audit saat ini: **prototype dengan kontrol teknis yang berkembang; be
 ## 8. Referensi internal dan kerangka
 
 - Audit sebelumnya: [`docs/audit-cobit-2019.md`](./audit-cobit-2019.md).
-- Lingkup sistem: [`reference/implementation_scope.md`](../reference/implementation_scope.md).
+- Lingkup sistem: [`reference/implementation_scope.md`](./sesi2-sesi4/implementation_scope.md).
 - Setup database: [`db/README.md`](../db/README.md), [`db/migrations/README.md`](../db/migrations/README.md).
 - Implementasi migration: [`scripts/migrate.js`](../scripts/migrate.js), [`src/lib/migration-runner.js`](../src/lib/migration-runner.js).
 - Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).

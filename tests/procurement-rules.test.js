@@ -62,7 +62,7 @@ test('goods receipt workflow requires approval before posting', () => {
 
 test('procurement migration enforces complete idempotency hashes and binds receipt lines to the same PO', async () => {
   const { readFile } = await import('node:fs/promises');
-  const migration = await readFile(new URL('../db/migrations/0005_procurement_mvp.sql', import.meta.url), 'utf8');
+  const migration = await readFile(new URL('../db/legacy-postgres/migrations/0005_procurement_mvp.sql', import.meta.url), 'utf8');
   assert.match(migration, /idempotency_request_hash IS NOT NULL AND idempotency_request_hash ~ '\^\[0-9a-f\]\{64\}\$'/);
   assert.match(migration, /FOREIGN KEY \(company_id, goods_receipt_id, outlet_id, purchase_order_id\)/);
   assert.match(migration, /FOREIGN KEY \(company_id, purchase_order_id, purchase_order_item_id, inventory_item_id\)/);
@@ -97,7 +97,7 @@ test('PO and goods receipt approval services invoke maker-checker validation', a
 
 test('migration 006 adds database-level maker-checker and receipt header lookup index', async () => {
   const { readFile } = await import('node:fs/promises');
-  const migration = await readFile(new URL('../db/migrations/0006_maker_checker_hardening.sql', import.meta.url), 'utf8');
+  const migration = await readFile(new URL('../db/legacy-postgres/migrations/0006_maker_checker_hardening.sql', import.meta.url), 'utf8');
   assert.match(migration, /conrelid = 'gcims\.purchase_orders'::regclass/);
   assert.match(migration, /conrelid = 'gcims\.goods_receipts'::regclass/);
   assert.match(migration, /approved_by IS DISTINCT FROM created_by/);
@@ -107,7 +107,7 @@ test('migration 006 adds database-level maker-checker and receipt header lookup 
 
 test('migration 005 preflight is read-only and covers the known data blockers', async () => {
   const { readFile } = await import('node:fs/promises');
-  const preflight = await readFile(new URL('../db/preflight/005_procurement.sql', import.meta.url), 'utf8');
+  const preflight = await readFile(new URL('../db/legacy-postgres/preflight/005_procurement.sql', import.meta.url), 'utf8');
   assert.match(preflight, /READ ONLY/i);
   assert.match(preflight, /receipt_line_po_mismatch/);
   assert.match(preflight, /duplicate_preferred_supplier_item/);
@@ -116,7 +116,7 @@ test('migration 005 preflight is read-only and covers the known data blockers', 
 
 test('migration 006 preflight is read-only and verifies migration 005 prerequisites', async () => {
   const { readFile } = await import('node:fs/promises');
-  const preflight = await readFile(new URL('../db/preflight/006_maker_checker.sql', import.meta.url), 'utf8');
+  const preflight = await readFile(new URL('../db/legacy-postgres/preflight/006_maker_checker.sql', import.meta.url), 'utf8');
   assert.match(preflight, /READ ONLY/i);
   assert.match(preflight, /idempotency_request_hash/);
   assert.match(preflight, /goods_receipt_items\.purchase_order_id/);
