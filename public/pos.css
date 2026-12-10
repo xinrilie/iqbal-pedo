@@ -380,6 +380,7 @@ h1, h2, h3, p { margin-top: 0; }
   .payment-dialog { padding: 24px 19px; }
 }
 @media print {
+  @page { size: 80mm auto; margin: 0; }
   body { background: white; }
   .sidebar, .topbar, .workspace-heading, .test-banner, .catalog-panel, .cart-panel, .page-footer, .success-heading, .success-main, .receipt-actions, .login-screen, .modal-backdrop, .toast-region { display: none !important; }
   .app-shell { display: block; min-height: 0; }
@@ -514,4 +515,8 @@ select:focus-visible, a:focus-visible { outline: 3px solid #6f321e; outline-offs
 .discount-controls{display:flex;gap:8px;margin:0 0 10px}
 .discount-controls select,.discount-controls input{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
 .discount-controls input{flex:1;min-width:0}
+
+
+.print-btn{background:#fff;border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-weight:700;cursor:pointer}
+.history-actions{display:flex;gap:8px;align-items:center}
 

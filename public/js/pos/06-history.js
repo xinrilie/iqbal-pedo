@@ -15,11 +15,33 @@ async function renderHistory() {
       return;
     }
     const canVoid = state.permissions.includes('pos.order.void');
-    container.innerHTML = state.history.map((entry) => `<article class="history-card"><div><strong>${escapeHtml(entry.order_number)}</strong><span>${escapeHtml(new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(entry.confirmed_at)))}</span></div><strong class="history-amount">${formatMoney(entry.grand_total_amount)}</strong><span class="status-pill">Lunas · ${escapeHtml(entry.method)}</span>${canVoid ? `<button type="button" class="void-btn" data-void-order="${escapeHtml(entry.order_id)}">Void</button>` : ''}</article>`).join('');
+    container.innerHTML = state.history.map((entry) => `<article class="history-card"><div><strong>${escapeHtml(entry.order_number)}</strong><span>${escapeHtml(new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(entry.confirmed_at)))}</span></div><strong class="history-amount">${formatMoney(entry.grand_total_amount)}</strong><span class="status-pill">Lunas · ${escapeHtml(entry.method)}</span><span class="history-actions"><button type="button" class="print-btn" data-print-receipt="${escapeHtml(entry.order_id)}">Cetak</button>${canVoid ? `<button type="button" class="void-btn" data-void-order="${escapeHtml(entry.order_id)}">Void</button>` : ''}</span></article>`).join('');
     bindVoidButtons(container);
+    bindPrintButtons(container);
   } catch (error) {
     container.innerHTML = `<div class="history-empty">Riwayat gagal dimuat: ${escapeHtml(error.message)}</div>`;
   }
+}
+
+function bindPrintButtons(container) {
+  container.querySelectorAll('[data-print-receipt]').forEach((button) => {
+    button.addEventListener('click', () => printReceiptFromHistory(button.dataset.printReceipt));
+  });
+}
+
+async function printReceiptFromHistory(orderId) {
+  try {
+    const receipt = await request(`/orders/${encodeURIComponent(orderId)}/receipt`);
+    const payment = receipt.payments?.[0];
+    if (!payment) throw new Error('Struk tidak tersedia untuk transaksi ini.');
+    const savedCart = state.cart;
+    const savedOrder = state.currentOrder;
+    const savedDirty = state.draftDirty;
+    showSuccess({ payment, receipt, order: receipt.order, received: payment.cash_received_amount ?? receipt.order.grand_total_amount });
+    state.cart = savedCart;
+    state.currentOrder = savedOrder;
+    state.draftDirty = savedDirty;
+  } catch (error) { toast(error.message); }
 }
 
 function bindVoidButtons(container) {
