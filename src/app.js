@@ -5,7 +5,7 @@ import helmet from '@fastify/helmet';
 import jwt from '@fastify/jwt';
 import rateLimit from '@fastify/rate-limit';
 import { config } from './config.js';
-import { initDatabase, db } from './lib/db.js';
+import { initDatabase, query, close as closeDatabase } from './lib/db.js';
 import { AppError } from './lib/errors.js';
 import { registerAuth } from './auth.js';
 import { authRoutes } from './routes/auth.js';
@@ -82,7 +82,7 @@ export async function buildApp() {
   app.get('/health/live', async () => ({ status: 'ok', service: 'gcims-backend' }));
   app.get('/health/ready', async (request, reply) => {
     try {
-      db.prepare('SELECT 1 AS ok').get();
+      query('SELECT 1 AS ok');
       return { status: 'ready', database: 'sqlite', service: 'gcims-backend' };
     } catch (error) {
       request.log.error({ security_event: 'health.database_unavailable', error_code: error.code ?? 'UNKNOWN' }, 'Readiness check failed');
@@ -103,7 +103,7 @@ export async function buildApp() {
   await app.register(stocktakeRoutes, { prefix: '/api/v1' });
 
   app.addHook('onClose', async () => {
-    db.close();
+    closeDatabase();
   });
   return app;
 }
