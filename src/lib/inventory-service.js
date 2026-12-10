@@ -98,7 +98,7 @@ async function getLotBuckets(client, { companyId, outletId, stockLocationId, inv
   const result = await client.query(
     `SELECT l.id AS lot_id, l.expiry_date, l.received_at,
             COALESCE(soh.on_hand_qty_base, 0)::numeric(18,6)::text AS on_hand_qty_base,
-            COALESCE(reserved.reserved_qty_base, 0)::numeric(18,6)::text AS reserved_qty_base
+            COALESCE((SELECT SUM(srl.quantity_reserved_base) FROM gcims.stock_reservation_lines srl JOIN gcims.stock_reservations sr ON sr.company_id = srl.company_id AND sr.id = srl.reservation_id WHERE sr.company_id = $1 AND sr.outlet_id = $2 AND sr.stock_location_id = $3 AND srl.inventory_item_id = $4 AND srl.lot_id = l.id AND sr.status = 'reserved' AND sr.expires_at > now()), 0)::numeric(18,6)::text AS reserved_qty_base
        FROM gcims.inventory_lots l
        JOIN gcims.outlets outlet
          ON outlet.company_id = l.company_id AND outlet.id = $2
@@ -108,16 +108,6 @@ async function getLotBuckets(client, { companyId, outletId, stockLocationId, inv
         AND soh.stock_location_id = l.stock_location_id
         AND soh.inventory_item_id = l.inventory_item_id
         AND soh.lot_id = l.id
-       LEFT JOIN LATERAL (
-         SELECT SUM(srl.quantity_reserved_base) AS reserved_qty_base
-           FROM gcims.stock_reservation_lines srl
-           JOIN gcims.stock_reservations sr
-             ON sr.company_id = srl.company_id AND sr.id = srl.reservation_id
-          WHERE sr.company_id = $1 AND sr.outlet_id = $2
-            AND sr.stock_location_id = $3 AND srl.inventory_item_id = $4
-            AND srl.lot_id = l.id AND sr.status = 'reserved'
-            AND sr.expires_at > now()
-       ) reserved ON TRUE
       WHERE l.company_id = $1 AND l.stock_location_id = $3
         AND l.inventory_item_id = $4
         AND (
@@ -326,7 +316,7 @@ export async function consumeOrderStock(client, {
     `SELECT srl.id, srl.inventory_item_id, srl.lot_id,
             srl.quantity_reserved_base::numeric(18,6)::text AS quantity_reserved_base,
             COALESCE(soh.on_hand_qty_base, 0)::numeric(18,6)::text AS on_hand_qty_base,
-            COALESCE(other_reserved.quantity_reserved_base, 0)::numeric(18,6)::text AS other_reserved_qty_base,
+            COALESCE((SELECT SUM(other_line.quantity_reserved_base) FROM gcims.stock_reservation_lines other_line JOIN gcims.stock_reservations other_header ON other_header.company_id = other_line.company_id AND other_header.id = other_line.reservation_id WHERE other_header.company_id = $1 AND other_header.outlet_id = $2 AND other_header.stock_location_id = $4 AND other_header.status = 'reserved' AND other_header.expires_at > now() AND other_header.id <> $3 AND other_line.inventory_item_id = srl.inventory_item_id AND other_line.lot_id IS NOT DISTINCT FROM srl.lot_id), 0)::numeric(18,6)::text AS other_reserved_qty_base,
             (lot.expiry_date < (now() AT TIME ZONE outlet.timezone_name)::date) AS lot_expired
        FROM gcims.stock_reservation_lines srl
        LEFT JOIN gcims.v_stock_on_hand soh
@@ -342,19 +332,6 @@ export async function consumeOrderStock(client, {
         AND lot.inventory_item_id = srl.inventory_item_id
         AND lot.stock_location_id = srl.stock_location_id
         AND lot.id = srl.lot_id
-       LEFT JOIN LATERAL (
-         SELECT SUM(other_line.quantity_reserved_base) AS quantity_reserved_base
-           FROM gcims.stock_reservation_lines other_line
-           JOIN gcims.stock_reservations other_header
-             ON other_header.company_id = other_line.company_id
-            AND other_header.id = other_line.reservation_id
-          WHERE other_header.company_id = $1 AND other_header.outlet_id = $2
-            AND other_header.stock_location_id = $4
-            AND other_header.status = 'reserved' AND other_header.expires_at > now()
-            AND other_header.id <> $3
-            AND other_line.inventory_item_id = srl.inventory_item_id
-            AND other_line.lot_id IS NOT DISTINCT FROM srl.lot_id
-       ) other_reserved ON TRUE
       WHERE srl.company_id = $1 AND srl.reservation_id = $3
       ORDER BY srl.inventory_item_id, srl.lot_id NULLS FIRST, srl.id`,
     [companyId, outletId, reservationId, reservation.stock_location_id]

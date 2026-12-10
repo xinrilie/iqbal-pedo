@@ -30,7 +30,7 @@ async function getVariantForOutlet(client, companyId, outletId, variantId) {
             retail_uom.code AS retail_item_uom_code,retail_item.is_active AS retail_item_active,
             COALESCE(omv.price_amount, mv.price_amount) AS price_amount,
             COALESCE(omv.is_available, TRUE) AS is_available,
-            r.id AS recipe_id, rv.id AS recipe_version_id
+            r.id AS recipe_id, (SELECT rv2.id FROM gcims.recipe_versions rv2 WHERE rv2.company_id = r.company_id AND rv2.recipe_id = r.id AND rv2.status = 'active' AND rv2.effective_from <= now() AND (rv2.effective_to IS NULL OR rv2.effective_to > now()) ORDER BY rv2.effective_from DESC LIMIT 1) AS recipe_version_id
        FROM gcims.menu_variants mv
        JOIN gcims.menus m ON m.id = mv.menu_id AND m.company_id = mv.company_id
        LEFT JOIN gcims.outlet_menu_variants omv
@@ -39,16 +39,6 @@ async function getVariantForOutlet(client, companyId, outletId, variantId) {
          ON retail_item.company_id=mv.company_id AND retail_item.id=mv.retail_inventory_item_id
        LEFT JOIN gcims.uoms retail_uom ON retail_uom.id=retail_item.base_uom_id
        LEFT JOIN gcims.recipes r ON r.company_id = mv.company_id AND r.menu_variant_id = mv.id
-       LEFT JOIN LATERAL (
-         SELECT rv2.id
-           FROM gcims.recipe_versions rv2
-          WHERE rv2.company_id = r.company_id AND rv2.recipe_id = r.id
-            AND rv2.status = 'active'
-            AND rv2.effective_from <= now()
-            AND (rv2.effective_to IS NULL OR rv2.effective_to > now())
-          ORDER BY rv2.effective_from DESC
-          LIMIT 1
-       ) rv ON TRUE
       WHERE mv.company_id = $1 AND mv.id = $3
         AND mv.is_active = TRUE AND m.is_active = TRUE`,
     [companyId, outletId, variantId]
