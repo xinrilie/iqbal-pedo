@@ -59,8 +59,9 @@ export async function posRoutes(app) {
               COALESCE(omv.price_amount, mv.price_amount) AS price_amount,
               mv.is_test_price,
               (m.is_active AND mv.is_active AND COALESCE(omv.is_available, TRUE)) AS is_available,
-              r.id AS recipe_id, rv.id AS active_recipe_version_id,
-              stock_check.available_quantity
+              r.id AS recipe_id,
+              (SELECT rv2.id FROM gcims.recipe_versions rv2 WHERE rv2.company_id = r.company_id AND rv2.recipe_id = r.id AND rv2.status = 'active' AND rv2.effective_from <= now() AND (rv2.effective_to IS NULL OR rv2.effective_to > now()) ORDER BY rv2.effective_from DESC LIMIT 1) AS active_recipe_version_id,
+              (SELECT COALESCE(min(CAST(MIN(CASE WHEN ii.is_active AND NOT ii.allow_negative_stock THEN max(COALESCE((SELECT SUM(sa.available_qty_base) FROM gcims.v_stock_available sa JOIN gcims.outlets stock_outlet ON stock_outlet.company_id = sa.company_id AND stock_outlet.id = $5 LEFT JOIN gcims.inventory_lots lot ON lot.company_id = sa.company_id AND lot.inventory_item_id = sa.inventory_item_id AND lot.stock_location_id = sa.stock_location_id AND lot.id = sa.lot_id WHERE sa.company_id = $1 AND sa.outlet_id = $5 AND sa.stock_location_id = $8 AND sa.inventory_item_id = req.inventory_item_id AND ((ii.track_lot AND sa.lot_id IS NOT NULL AND ((ii.track_expiry AND lot.expiry_date >= (now() AT TIME ZONE stock_outlet.timezone_name)::date) OR (NOT ii.track_expiry AND (lot.expiry_date IS NULL OR lot.expiry_date >= (now() AT TIME ZONE stock_outlet.timezone_name)::date)))) OR (NOT ii.track_lot AND sa.lot_id IS NULL))), 0), 0) / NULLIF(req.required_qty_base, 0) ELSE 0 END) AS INTEGER), 2147483647), 0) FROM (SELECT ri.inventory_item_id, SUM(ri.quantity_base) AS required_qty_base FROM gcims.recipe_items ri WHERE ri.company_id = mv.company_id AND ri.recipe_version_id = (SELECT rv3.id FROM gcims.recipe_versions rv3 WHERE rv3.company_id = r.company_id AND rv3.recipe_id = r.id AND rv3.status = 'active' AND rv3.effective_from <= now() AND (rv3.effective_to IS NULL OR rv3.effective_to > now()) ORDER BY rv3.effective_from DESC LIMIT 1) GROUP BY ri.inventory_item_id UNION ALL SELECT mv.retail_inventory_item_id, mv.retail_quantity_base WHERE mv.product_type = 'retail' AND mv.retail_inventory_item_id IS NOT NULL) req JOIN gcims.inventory_items ii ON ii.company_id = mv.company_id AND ii.id = req.inventory_item_id) AS available_quantity
          FROM menu_page mp
          JOIN gcims.menus m ON m.id = mp.id
          LEFT JOIN gcims.menu_categories mc ON mc.company_id = m.company_id AND mc.id = m.category_id
@@ -70,49 +71,6 @@ export async function posRoutes(app) {
          LEFT JOIN gcims.recipes r ON r.company_id = mv.company_id AND r.menu_variant_id = mv.id
          LEFT JOIN gcims.inventory_items retail_item
            ON retail_item.company_id=mv.company_id AND retail_item.id=mv.retail_inventory_item_id
-         LEFT JOIN LATERAL (
-           SELECT rv2.id FROM gcims.recipe_versions rv2
-            WHERE rv2.company_id = r.company_id AND rv2.recipe_id = r.id
-              AND rv2.status = 'active' AND rv2.effective_from <= now()
-              AND (rv2.effective_to IS NULL OR rv2.effective_to > now())
-            ORDER BY rv2.effective_from DESC LIMIT 1
-         ) rv ON TRUE
-         LEFT JOIN LATERAL (
-           SELECT COALESCE(LEAST(FLOOR(MIN(
-                    CASE WHEN ii.is_active AND NOT ii.allow_negative_stock
-                      THEN GREATEST(COALESCE(stock.available_qty_base, 0), 0) / NULLIF(req.required_qty_base, 0)
-                      ELSE 0 END
-                  )), 2147483647), 0)::integer AS available_quantity
-             FROM (
-               SELECT ri.inventory_item_id, SUM(ri.quantity_base) AS required_qty_base
-                 FROM gcims.recipe_items ri
-                WHERE ri.company_id = mv.company_id AND ri.recipe_version_id = rv.id
-                GROUP BY ri.inventory_item_id
-               UNION ALL
-               SELECT mv.retail_inventory_item_id, mv.retail_quantity_base
-                WHERE mv.product_type='retail' AND mv.retail_inventory_item_id IS NOT NULL
-             ) req
-             JOIN gcims.inventory_items ii
-               ON ii.company_id = mv.company_id AND ii.id = req.inventory_item_id
-             LEFT JOIN LATERAL (
-               SELECT SUM(sa.available_qty_base) AS available_qty_base
-                 FROM gcims.v_stock_available sa
-                 JOIN gcims.outlets stock_outlet
-                   ON stock_outlet.company_id = sa.company_id AND stock_outlet.id = $5
-                 LEFT JOIN gcims.inventory_lots lot
-                   ON lot.company_id = sa.company_id AND lot.inventory_item_id = sa.inventory_item_id
-                  AND lot.stock_location_id = sa.stock_location_id AND lot.id = sa.lot_id
-                WHERE sa.company_id = $1 AND sa.outlet_id = $5
-                  AND sa.stock_location_id = $8 AND sa.inventory_item_id = req.inventory_item_id
-                  AND (
-                    (ii.track_lot AND sa.lot_id IS NOT NULL AND (
-                      (ii.track_expiry AND lot.expiry_date >= (now() AT TIME ZONE stock_outlet.timezone_name)::date)
-                      OR (NOT ii.track_expiry AND (lot.expiry_date IS NULL OR lot.expiry_date >= (now() AT TIME ZONE stock_outlet.timezone_name)::date))
-                    ))
-                    OR (NOT ii.track_lot AND sa.lot_id IS NULL)
-                  )
-             ) stock ON TRUE
-         ) stock_check ON $8::uuid IS NOT NULL
         WHERE ($6::boolean OR COALESCE(omv.is_available, TRUE) = TRUE)
         ORDER BY m.id, mv.id`,
       [request.gcims.companyId, q.categoryId ?? null, q.q ?? null, cursor,
