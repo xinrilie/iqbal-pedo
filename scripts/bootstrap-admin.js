@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { db, withTransaction } from '../src/lib/db.js';
+import { db, initDatabase, withTransaction } from '../src/lib/db.js';
 
 const env = process.env;
 const adminKeys = ['ADMIN_EMAIL', 'ADMIN_NAME', 'ADMIN_PASSWORD'];
@@ -57,6 +57,7 @@ const permissions = [
 ];
 
 try {
+  await initDatabase();
   const hash = await bcrypt.hash(adminPassword, 12);
   const result = await withTransaction(async (db) => {
     for (const [code, module, description] of permissions) {
