@@ -93,7 +93,7 @@ Prefix `/api/v1`:
 - `/procurement/goods-receipts/:receiptId`
 - `/procurement/goods-receipts/:receiptId/{submit,approve,reject,post}`
 
-Detail payload/permissions ada di `reference/kontrak_api_sesi4_procurement.md`.
+Detail payload/permissions ada di `GCIMS_Procurement_API_Sesi4.md`.
 
 ## 6. Prinsip posting Goods Receipt
 

@@ -504,3 +504,9 @@ select:focus-visible, a:focus-visible { outline: 3px solid #6f321e; outline-offs
   .add-button { grid-column: 2; grid-row: 1 / span 2; align-self: center; width: 44px; height: 44px; }
   .menu-card-bottom > .unavailable-tag { grid-column: 2; grid-row: 1 / span 2; max-width: 100%; align-self: center; text-align: center; white-space: normal; }
 }
+
+.void-btn{background:#b42318;color:#fff;border:0;border-radius:8px;padding:7px 12px;font-weight:700;cursor:pointer}
+.void-cancel{background:#fff;border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer}
+.void-form{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.void-form input[type=text]{flex:1;min-width:160px;padding:7px 10px;border:1px solid var(--line);border-radius:8px}
+

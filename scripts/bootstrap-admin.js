@@ -27,6 +27,7 @@ const permissions = [
   ['pos.payment.create', 'pos', 'Membuat pembayaran'],
   ['pos.payment.read', 'pos', 'Melihat pembayaran'],
   ['pos.payment.cancel', 'pos', 'Membatalkan pembayaran pending'],
+  ['pos.order.void', 'pos', 'Void transaksi lunas (stok kembali bila dipilih)'],
   ['pos.receipt.read', 'pos', 'Melihat bukti transaksi'],
   ['pos.shift.read', 'pos', 'Melihat status dan ringkasan shift kasir'],
   ['pos.shift.write', 'pos', 'Membuka dan menutup shift kasir'],
@@ -138,7 +139,7 @@ try {
         WHERE p.code IN (
           'pos.catalog.read','pos.order.create','pos.order.read','pos.order.update',
           'pos.payment.create','pos.payment.read','pos.payment.cancel','pos.receipt.read',
-          'pos.shift.read','pos.shift.write','pos.cash_drawer.write'
+          'pos.shift.read','pos.shift.write','pos.cash_drawer.write','pos.order.void'
         )
           AND NOT EXISTS (SELECT 1 FROM gcims.role_permissions rp WHERE rp.role_id = $1 AND rp.permission_id = p.id)`, [cashierRole.rows[0].id]
     );

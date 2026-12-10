@@ -31,6 +31,14 @@ try {
     );
   }
   execScript(fs.readFileSync(SCHEMA, 'utf8'));
+  for (const [table, column, type] of [
+    ['sales_orders', 'voided_at', 'TEXT'],
+    ['sales_orders', 'voided_by', 'TEXT'],
+    ['sales_orders', 'void_reason', 'TEXT'],
+  ]) {
+    const cols = query(`PRAGMA table_info(${table})`).rows.map((r) => r.name);
+    if (!cols.includes(column)) query(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  }
   execScript(`CREATE TABLE IF NOT EXISTS schema_meta (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL,

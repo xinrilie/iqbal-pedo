@@ -82,9 +82,12 @@ outlet file — no numbered migration chain). `npm run db:migrate -- --dry-run` 
 the target and plan without touching the file. Backups are encrypted SQLite copies
 (`npm run db:backup` / `db:restore`, needs `GCIMS_BACKUP_KEY`).
 
-Known limit: the Plan-workbook catalog seed
-(`db/seeds/seed_ready_operational_catalog.sql`, PostgreSQL) has not been ported to
-SQLite yet — create the catalog through the admin panel for now.
+The Plan-workbook catalog (220 items, 55 menus, 401 BOM lines) is imported with
+`scripts/import_plan_catalog.py` (see `db/README.md`). Variant prices are
+deterministic test prices flagged `is_test_price` — set real prices in the admin
+panel before operating. No opening stock is imported; enter it via stocktake /
+goods receipt. The older PostgreSQL seed files under `db/seeds/` are legacy
+reference only.
 
 ## Useful commands
 

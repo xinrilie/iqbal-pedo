@@ -21,9 +21,29 @@ runner ini. `0000_sqlite_offline_first.sql` memakai skema berbeda (id INTEGER,
 tanpa company/outlet) dan tidak kompatibel: migrasi akan menolak menerapkannya
 ke file DB lama — pindahkan file lama lalu buat baru.
 
-Katalog awal (menu/BOM dari workbook Plan) belum diporting ke SQLite; seed
-PostgreSQL di `seeds/` tidak dijalankan oleh script mana pun. Buat katalog
-melalui panel admin untuk sekarang.
+Katalog awal diimpor dari workbook Plan (`D:\\Project\\Aud\\Plan\\csv_export`) dengan:
+
+```powershell
+D:\\Python312\\python.exe -X utf8 scripts\\import_plan_catalog.py --db .\\db\\db_gcims_test.db
+```
+
+Hasil: 220 item inventori, 55 menu (49 varian aktif + resep BOM 401 baris,
+6 menu `NOT APPLICABLE` tanpa resep), harga varian adalah harga uji
+(`is_test_price=1`) — ganti dengan harga sungguhan di panel admin. Stok awal
+tidak diisi; masukkan lewat stock opname / goods receipt. Seed PostgreSQL di
+`seeds/` adalah arsip legacy.
+
+## Import penjualan SakuPOS
+
+Bila kasir memakai SakuPOS (Flutter, offline), ekspor backup databasenya
+(Pengaturan > Backup .sqlite), lalu impor penjualannya:
+
+D:\Python312\python.exe -X utf8 scripts\import_sakupos_sales.py --source <backup-sakupos.sqlite> --db .\db\db_gcims_test.db
+
+Hanya transaksi completed yang diimpor (voided dilewati), item dicocokkan ke
+menu GCIMS berdasarkan nama persis; item tak terpetakan atau stok kurang
+membatalkan seluruh import tanpa menulis apa pun. Stok dipotong lewat BOM
+GCIMS. Import bersifat idempoten per nomor invoice.
 
 ## Backup & restore
 

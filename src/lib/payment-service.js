@@ -177,6 +177,95 @@ export async function getReceipt({ companyId, outletId, orderId }) {
   return { order, payments: paymentList, issued_at: new Date().toISOString(), receipt_reference: order.order_number };
 }
 
+export async function voidConfirmedOrder({ companyId, outletId, userId, orderId, reason, restoreStock = true }) {
+  const trimmed = typeof reason === 'string' ? reason.trim() : '';
+  if (trimmed.length < 5 || trimmed.length > 240) {
+    throw badRequest('Alasan void wajib 5-240 karakter.');
+  }
+  return withTransaction(async (client) => {
+    const orderResult = await client.query(
+      `SELECT * FROM gcims.sales_orders WHERE company_id = $1 AND outlet_id = $2 AND id = $3 FOR UPDATE`,
+      [companyId, outletId, orderId]
+    );
+    if (!orderResult.rowCount) throw notFound('Pesanan tidak ditemukan.');
+    const order = orderResult.rows[0];
+    if (order.status === 'voided') throw conflict('ORDER_ALREADY_VOIDED', 'Pesanan ini sudah di-void.');
+    if (!['confirmed', 'completed'].includes(order.status)) {
+      throw conflict('ORDER_NOT_VOIDABLE', 'Hanya pesanan lunas (confirmed/completed) yang dapat di-void. Draft gunakan batalkan draft.');
+    }
+    const payments = await client.query(
+      `SELECT id FROM gcims.payments WHERE company_id = $1 AND order_id = $2 AND status = 'succeeded' FOR UPDATE`,
+      [companyId, orderId]
+    );
+    if (!payments.rowCount) throw conflict('ORDER_NOT_VOIDABLE', 'Pesanan tidak memiliki pembayaran sukses yang dapat di-void.');
+
+    let ticketCancelled = false;
+    const ticket = await client.query(
+      `SELECT id, status FROM gcims.kitchen_tickets WHERE company_id = $1 AND order_id = $2`,
+      [companyId, orderId]
+    );
+    if (ticket.rowCount && ['queued', 'in_preparation', 'ready'].includes(ticket.rows[0].status)) {
+      const ticketId = ticket.rows[0].id;
+      const fromStatus = ticket.rows[0].status;
+      await client.query(
+        `UPDATE gcims.kitchen_ticket_items SET status = 'cancelled' WHERE company_id = $1 AND kitchen_ticket_id = $2 AND status <> 'served'`,
+        [companyId, ticketId]);
+      await client.query(
+        `UPDATE gcims.kitchen_tickets SET status = 'cancelled' WHERE company_id = $1 AND id = $2`,
+        [companyId, ticketId]);
+      await client.query(
+        `INSERT INTO gcims.kitchen_ticket_events
+           (company_id, outlet_id, kitchen_ticket_id, event_type, from_status, to_status, actor_user_id, metadata)
+         VALUES ($1,$2,$3,'ticket_cancelled_by_void',$4,'cancelled',$5,jsonb_build_object('order_id',$6::uuid))`,
+        [companyId, outletId, ticketId, fromStatus, userId, orderId]);
+      ticketCancelled = true;
+    }
+
+    let restoredMovements = 0;
+    if (restoreStock) {
+      const movements = await client.query(
+        `SELECT * FROM gcims.stock_ledger
+          WHERE company_id = $1 AND source_type = 'sale' AND source_id = $2 AND movement_type = 'sale_consumption'
+          ORDER BY id`,
+        [companyId, orderId]);
+      for (const movement of movements.rows) {
+        await client.query(
+          `INSERT INTO gcims.stock_ledger
+             (company_id, outlet_id, stock_location_id, inventory_item_id, lot_id, movement_type,
+              quantity_delta_base, occurred_at, source_type, source_id, source_line_id, source_line_sequence,
+              idempotency_key, reversal_of_ledger_id, reason, actor_user_id)
+           VALUES ($1,$2,$3,$4,$5,'return_to_stock',-$6,now(),'return',$7,$8,$9,$10,$11,$12,$13)
+           ON CONFLICT (idempotency_key) DO NOTHING`,
+          [companyId, outletId, movement.stock_location_id, movement.inventory_item_id, movement.lot_id,
+           movement.quantity_delta_base, orderId, movement.source_line_id, movement.source_line_sequence,
+           'void-restore:' + movement.id, movement.id, 'Void pesanan ' + order.order_number, userId]);
+        restoredMovements += 1;
+      }
+    }
+
+    await client.query(
+      `UPDATE gcims.payments SET status = 'voided' WHERE company_id = $1 AND order_id = $2 AND status = 'succeeded'`,
+      [companyId, orderId]);
+    await client.query(
+      `UPDATE gcims.sales_orders
+          SET status = 'voided', voided_at = now(), voided_by = $4, void_reason = $5,
+              updated_at = now(), version_no = version_no + 1
+        WHERE company_id = $1 AND outlet_id = $2 AND id = $3`,
+      [companyId, outletId, orderId, userId, trimmed]);
+    await client.query(
+      `INSERT INTO gcims.audit_logs
+         (company_id, outlet_id, actor_user_id, actor_type, action, entity_type, entity_id, after_data)
+       VALUES ($1,$2,$3,'user','pos.order.voided','sales_order',$4,
+               jsonb_build_object('status','voided','reason',$5,'restore_stock',$6,'ticket_cancelled',$7))`,
+      [companyId, outletId, userId, orderId, trimmed, restoreStock, ticketCancelled]);
+
+    return {
+      orderId, orderNumber: order.order_number, status: 'voided',
+      paymentIds: payments.rows.map((p) => p.id), restoredMovements, ticketCancelled,
+    };
+  });
+}
+
 export async function cancelPendingPayment({ companyId, outletId, paymentId }) {
   const result = await withTransaction(async (client) => {
     const payment = await client.query(

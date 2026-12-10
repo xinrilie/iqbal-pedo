@@ -432,6 +432,9 @@ CREATE TABLE IF NOT EXISTS sales_orders (
     version_no INTEGER NOT NULL DEFAULT 1,
     idempotency_request_hash TEXT,
     cashier_shift_id TEXT,
+    voided_at TEXT,
+    voided_by TEXT,
+    void_reason TEXT,
     UNIQUE (outlet_id, order_number),
     UNIQUE (company_id, id)
 );

@@ -39,7 +39,7 @@ The procurement tests are unit/static-contract tests. They do not execute suppli
 3. Run `db/preflight/006_maker_checker.sql`; review legacy approvals and proceed only if all `affected_rows` are zero. Then apply `db/migrations/0006_maker_checker_hardening.sql`.
 4. Restart backend and verify `/health/ready`.
 5. Re-login as admin (JWT TTL defaults to 15m).
-6. Run the Procurement acceptance sequence in `reference/kontrak_api_sesi4_procurement.md`.
+6. Run the Procurement acceptance sequence in `GCIMS_Procurement_API_Sesi4.md`.
 7. Check that accepted GR quantity creates positive `goods_receipt` ledger entries and increases `v_stock_on_hand` exactly once.
 8. Test concurrent GR posting against the same PO and ensure cumulative received quantity cannot exceed ordered quantity.
 

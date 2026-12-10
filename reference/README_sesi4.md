@@ -1,8 +1,8 @@
 # GCIMS v0.3.0 — Procurement MVP
 
 Dokumentasi utama:
-- `reference/procurement_sesi4.md` — desain dan aturan bisnis.
-- `reference/kontrak_api_sesi4_procurement.md` — endpoint dan payload.
+- `docs/GCIMS_Procurement_Design_Sesi4.md` — desain dan aturan bisnis.
+- `docs/GCIMS_Procurement_API_Sesi4.md` — endpoint dan payload.
 - `db/migrations/0005_procurement_mvp.sql` — Procurement MVP migration.
 - `db/preflight/005_procurement.sql` — read-only data checks before migration 005.
 - `db/migrations/0006_maker_checker_hardening.sql` — database-level maker-checker and receipt lookup index.
