@@ -5,6 +5,6 @@ export function accessTokenClaims(user, csrfToken) {
       token_version: Number(user.auth_token_version) ?? 1,
       csrf_token: csrfToken
     },
-    options: { sub: user.id }
+    options: { sub: String(user.id) }
   };
 }

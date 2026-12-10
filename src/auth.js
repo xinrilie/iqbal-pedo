@@ -32,6 +32,21 @@ const PERMISSIONS_BY_ROLE = {
   ]
 };
 
+function sqlEscape(value) {
+  return String(value).replace(/'/g, "''");
+}
+
+function selectRows(sql) {
+  const result = db.exec(sql);
+  const values = result[0]?.values ?? [];
+  const columns = result[0]?.columns ?? [];
+  return values.map((row) => {
+    const obj = {};
+    columns.forEach((col, i) => { obj[col] = row[i]; });
+    return obj;
+  });
+}
+
 export async function registerAuth(app) {
   app.decorateRequest('gcims', null);
   app.decorate('authenticate', async function authenticate(request) {
@@ -43,14 +58,8 @@ export async function registerAuth(app) {
     const { sub: userId, role, token_version: tokenVersion } = request.user ?? {};
     if (!userId || !role) throw unauthorized('Token tidak memiliki informasi user.');
 
-    const row = db.prepare(`
-      SELECT u.is_active AS user_is_active, c.is_active AS company_is_active
-      FROM gcims.users u
-      JOIN gcims.company_memberships cm ON cm.user_id = u.id AND cm.membership_status = 'active'
-      JOIN gcims.companies c ON c.id = cm.company_id AND c.is_active = TRUE
-      WHERE u.id = ?
-    `).get(userId);
-    if (!row || !row.user_is_active || !row.company_is_active) throw unauthorized('Akun sudah tidak aktif.');
+    const row = selectRows(`SELECT is_active FROM users WHERE id = ${sqlEscape(userId)}`)[0];
+    if (!row || !row.is_active) throw unauthorized('Akun sudah tidak aktif.');
     if (!Number.isSafeInteger(tokenVersion)) throw unauthorized('Sesi tidak valid. Silakan masuk kembali.');
 
     const unsafeMethod = !['GET', 'HEAD', 'OPTIONS'].includes(request.method);
@@ -67,7 +76,7 @@ export async function registerAuth(app) {
         throw forbidden('Token CSRF tidak valid atau sudah kedaluwarsa.');
       }
     }
-    request.gcims = { userId, role, csrfToken: request.user?.csrf_token };
+    request.gcims = { userId, role, csrfToken: request.user?.csrfToken };
   });
 
   app.decorate('requirePermission', function requirePermission(permissionCode) {
@@ -82,11 +91,11 @@ export async function registerAuth(app) {
 }
 
 export async function loginWithPin({ pin }) {
-  const row = db.prepare('SELECT id, full_name, role, pin_hash FROM users WHERE is_active = 1').all();
-  if (!row.length) await bcrypt.compare(pin, DUMMY_PIN_HASH);
+  const rows = selectRows('SELECT id, full_name, role, pin_hash FROM users WHERE is_active = 1');
+  if (!rows.length) await bcrypt.compare(pin, DUMMY_PIN_HASH);
 
   const matching = [];
-  for (const candidate of row) {
+  for (const candidate of rows) {
     if (candidate.pin_hash && await bcrypt.compare(pin, candidate.pin_hash)) {
       matching.push(candidate);
       if (matching.length > 1) break;
@@ -103,21 +112,20 @@ export async function loginWithPassword({ username, password }) {
   if (!isBcryptPasswordLengthValid(password)) {
     throw unauthorized('Username atau password tidak valid.');
   }
-  const row = db.prepare(
-    `SELECT u.id, u.full_name, u.role, u.password_hash
-     FROM gcims.users u
-     JOIN gcims.company_memberships cm ON cm.user_id = u.id AND cm.membership_status = 'active'
-     JOIN gcims.companies c ON c.id = cm.company_id AND c.is_active = TRUE
-     WHERE u.is_active = 1 AND (split_part(u.email, '@', 1) = ? OR u.email = ?)`
-  ).all(username, username);
+  const safeEmail = sqlEscape(username);
+  const rows = selectRows(
+    `SELECT id, full_name, role, password_hash
+     FROM users
+     WHERE is_active = 1 AND email = '${safeEmail}'`
+  );
 
-  if (!row.length) {
+  if (!rows.length) {
     await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
     throw unauthorized('Username atau password tidak valid.');
   }
 
   const matching = [];
-  for (const candidate of row) {
+  for (const candidate of rows) {
     if (candidate.password_hash && await bcrypt.compare(password, candidate.password_hash)) {
       matching.push(candidate);
       if (matching.length > 1) break;
