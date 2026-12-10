@@ -80,8 +80,8 @@ export async function adminRoutes(app) {
                 retail_item.sku AS retail_item_sku,retail_item.name AS retail_item_name,
                 retail_uom.code AS retail_item_uom_code,retail_item.is_active AS retail_item_active,
                 COALESCE(omv.is_available,TRUE) AS outlet_available,r.id AS recipe_id,
-                rv.id AS version_id,rv.version_no,rv.effective_from,rv.notes AS version_notes,
-                COALESCE(lines.items,'[]'::jsonb) AS recipe_items
+                (SELECT rv0.id FROM gcims.recipe_versions rv0 WHERE rv0.company_id=r.company_id AND rv0.recipe_id=r.id AND rv0.status='active' AND rv0.effective_from<=now() AND (rv0.effective_to IS NULL OR rv0.effective_to>now()) ORDER BY rv0.effective_from DESC LIMIT 1) AS version_id,(SELECT rv0.version_no FROM gcims.recipe_versions rv0 WHERE rv0.company_id=r.company_id AND rv0.recipe_id=r.id AND rv0.status='active' AND rv0.effective_from<=now() AND (rv0.effective_to IS NULL OR rv0.effective_to>now()) ORDER BY rv0.effective_from DESC LIMIT 1) AS version_no,(SELECT rv0.effective_from FROM gcims.recipe_versions rv0 WHERE rv0.company_id=r.company_id AND rv0.recipe_id=r.id AND rv0.status='active' AND rv0.effective_from<=now() AND (rv0.effective_to IS NULL OR rv0.effective_to>now()) ORDER BY rv0.effective_from DESC LIMIT 1) AS effective_from,(SELECT rv0.notes FROM gcims.recipe_versions rv0 WHERE rv0.company_id=r.company_id AND rv0.recipe_id=r.id AND rv0.status='active' AND rv0.effective_from<=now() AND (rv0.effective_to IS NULL OR rv0.effective_to>now()) ORDER BY rv0.effective_from DESC LIMIT 1) AS version_notes,
+                COALESCE((SELECT json_group_array(json_object('inventory_item_id',t.inventory_item_id,'sku',t.sku,'item_name',t.item_name,'quantity_base',t.quantity_base,'uom_code',t.uom_code,'preparation_note',t.preparation_note)) FROM (SELECT ii.id AS inventory_item_id,ii.sku,ii.name AS item_name,ri.quantity_base::text AS quantity_base,u.code AS uom_code,ri.preparation_note FROM gcims.recipe_items ri JOIN gcims.inventory_items ii ON ii.company_id=ri.company_id AND ii.id=ri.inventory_item_id JOIN gcims.uoms u ON u.id=ii.base_uom_id WHERE ri.company_id=m.company_id AND ri.recipe_version_id=(SELECT rv0.id FROM gcims.recipe_versions rv0 WHERE rv0.company_id=r.company_id AND rv0.recipe_id=r.id AND rv0.status='active' AND rv0.effective_from<=now() AND (rv0.effective_to IS NULL OR rv0.effective_to>now()) ORDER BY rv0.effective_from DESC LIMIT 1) ORDER BY ri.line_no) t),'[]') AS recipe_items
            FROM gcims.menus m
            LEFT JOIN gcims.menu_categories mc ON mc.company_id=m.company_id AND mc.id=m.category_id
            JOIN gcims.menu_variants mv ON mv.company_id=m.company_id AND mv.menu_id=m.id
@@ -89,21 +89,6 @@ export async function adminRoutes(app) {
            LEFT JOIN gcims.uoms retail_uom ON retail_uom.id=retail_item.base_uom_id
            LEFT JOIN gcims.outlet_menu_variants omv ON omv.company_id=mv.company_id AND omv.outlet_id=$2 AND omv.menu_variant_id=mv.id
            LEFT JOIN gcims.recipes r ON r.company_id=mv.company_id AND r.menu_variant_id=mv.id
-           LEFT JOIN LATERAL (
-             SELECT rv0.* FROM gcims.recipe_versions rv0
-              WHERE rv0.company_id=r.company_id AND rv0.recipe_id=r.id AND rv0.status='active'
-                AND rv0.effective_from<=now() AND (rv0.effective_to IS NULL OR rv0.effective_to>now())
-              ORDER BY rv0.effective_from DESC LIMIT 1
-           ) rv ON TRUE
-           LEFT JOIN LATERAL (
-             SELECT jsonb_agg(jsonb_build_object('inventory_item_id',ii.id,'sku',ii.sku,'item_name',ii.name,
-                       'quantity_base',ri.quantity_base::text,'uom_code',u.code,'preparation_note',ri.preparation_note)
-                       ORDER BY ri.line_no) AS items
-               FROM gcims.recipe_items ri
-               JOIN gcims.inventory_items ii ON ii.company_id=ri.company_id AND ii.id=ri.inventory_item_id
-               JOIN gcims.uoms u ON u.id=ii.base_uom_id
-              WHERE ri.company_id=m.company_id AND ri.recipe_version_id=rv.id
-           ) lines ON TRUE
           WHERE m.company_id=$1
           ORDER BY m.is_active DESC,mc.name NULLS LAST,m.name,mv.is_default DESC,mv.name`, [companyId, outletId]
       ),
@@ -116,7 +101,7 @@ export async function adminRoutes(app) {
         `SELECT id,code,name FROM gcims.menu_categories WHERE company_id=$1 AND is_active ORDER BY sort_order,name`, [companyId]
       )
     ]);
-    return { data: menuResult.rows, ingredients: ingredientResult.rows, categories: categoryResult.rows };
+    return { data: menuResult.rows.map((row) => ({ ...row, recipe_items: typeof row.recipe_items === 'string' ? JSON.parse(row.recipe_items) : (row.recipe_items ?? []) })), ingredients: ingredientResult.rows, categories: categoryResult.rows };
   });
 
   app.post('/admin/menus', { preHandler: [app.authenticate, app.requirePermission('admin.menu.update')] }, async (request, reply) => {
@@ -314,21 +299,13 @@ export async function adminRoutes(app) {
     const result = await db.query(
       `SELECT u.id,u.full_name,split_part(u.email,'@',1) AS username,u.email,u.is_active,u.last_login_at,
               ura.outlet_id,
-              shift.id AS open_shift_id,shift.opened_at AS shift_opened_at,
-              COALESCE(sales.completed_transactions,0)::integer AS completed_transactions
+              (SELECT id FROM gcims.cashier_shifts WHERE company_id=$1 AND outlet_id=$2 AND cashier_user_id=u.id AND status='open' LIMIT 1) AS open_shift_id,
+              (SELECT opened_at FROM gcims.cashier_shifts WHERE company_id=$1 AND outlet_id=$2 AND cashier_user_id=u.id AND status='open' LIMIT 1) AS shift_opened_at,
+              COALESCE((SELECT COUNT(DISTINCT o.id) FROM gcims.sales_orders o JOIN gcims.payments p ON p.company_id=o.company_id AND p.order_id=o.id WHERE o.company_id=$1 AND o.outlet_id=$2 AND o.cashier_user_id=u.id AND p.status='succeeded'),0)::integer AS completed_transactions
          FROM gcims.users u
          JOIN gcims.company_memberships cm ON cm.company_id=$1 AND cm.user_id=u.id AND cm.membership_status='active'
          JOIN gcims.user_role_assignments ura ON ura.company_id=cm.company_id AND ura.user_id=cm.user_id
          JOIN gcims.roles r ON r.company_id=ura.company_id AND r.id=ura.role_id AND r.code='CASHIER'
-         LEFT JOIN LATERAL (
-           SELECT id,opened_at FROM gcims.cashier_shifts
-            WHERE company_id=$1 AND outlet_id=$2 AND cashier_user_id=u.id AND status='open' LIMIT 1
-         ) shift ON TRUE
-         LEFT JOIN LATERAL (
-           SELECT COUNT(DISTINCT o.id)::integer AS completed_transactions
-             FROM gcims.sales_orders o JOIN gcims.payments p ON p.company_id=o.company_id AND p.order_id=o.id
-            WHERE o.company_id=$1 AND o.outlet_id=$2 AND o.cashier_user_id=u.id AND p.status='succeeded'
-         ) sales ON TRUE
         WHERE u.id<>$3 AND ((r.scope='company' AND ura.outlet_id IS NULL) OR (r.scope='outlet' AND ura.outlet_id=$2))
         ORDER BY u.is_active DESC,u.full_name,u.id`,
       [request.gcims.companyId, request.gcims.outletId, request.gcims.userId]
@@ -603,16 +580,12 @@ export async function adminRoutes(app) {
     const range=await reportRange(companyId,outletId,parsed.data);
     const result=await db.query(
       `SELECT s.id,s.status,s.opened_at,s.closed_at,s.opening_cash_amount,s.closing_cash_amount,
-              COALESCE(s.expected_cash_amount,s.opening_cash_amount+COALESCE(ev.cash_in,0)-COALESCE(ev.cash_out,0)+COALESCE(sales.cash_sales,0))::bigint AS expected_cash_amount,
+              COALESCE(s.expected_cash_amount,s.opening_cash_amount+COALESCE((SELECT SUM(amount) FILTER (WHERE event_type='cash_in') FROM gcims.cash_drawer_events WHERE company_id=s.company_id AND cashier_shift_id=s.id),0)-COALESCE((SELECT SUM(amount) FILTER (WHERE event_type='cash_out') FROM gcims.cash_drawer_events WHERE company_id=s.company_id AND cashier_shift_id=s.id),0)+COALESCE((SELECT SUM(p.amount) FROM gcims.sales_orders o JOIN gcims.payments p ON p.company_id=o.company_id AND p.order_id=o.id WHERE o.company_id=s.company_id AND o.cashier_shift_id=s.id AND p.method='cash' AND p.status='succeeded'),0))::bigint AS expected_cash_amount,
               s.variance_amount,s.closing_note,u.id AS cashier_id,u.full_name AS cashier_name,
-              COALESCE(ev.cash_in,0)::bigint AS cash_in_amount,COALESCE(ev.cash_out,0)::bigint AS cash_out_amount,
-              COALESCE(sales.cash_sales,0)::bigint AS cash_sales_amount
+              COALESCE((SELECT SUM(amount) FILTER (WHERE event_type='cash_in') FROM gcims.cash_drawer_events WHERE company_id=s.company_id AND cashier_shift_id=s.id),0)::bigint AS cash_in_amount,COALESCE((SELECT SUM(amount) FILTER (WHERE event_type='cash_out') FROM gcims.cash_drawer_events WHERE company_id=s.company_id AND cashier_shift_id=s.id),0)::bigint AS cash_out_amount,
+              COALESCE((SELECT SUM(p.amount) FROM gcims.sales_orders o JOIN gcims.payments p ON p.company_id=o.company_id AND p.order_id=o.id WHERE o.company_id=s.company_id AND o.cashier_shift_id=s.id AND p.method='cash' AND p.status='succeeded'),0)::bigint AS cash_sales_amount
          FROM gcims.cashier_shifts s JOIN gcims.users u ON u.id=s.cashier_user_id
          JOIN gcims.outlets outlet ON outlet.company_id=s.company_id AND outlet.id=s.outlet_id
-         LEFT JOIN LATERAL (SELECT SUM(amount) FILTER(WHERE event_type='cash_in') AS cash_in,SUM(amount) FILTER(WHERE event_type='cash_out') AS cash_out
-           FROM gcims.cash_drawer_events WHERE company_id=s.company_id AND cashier_shift_id=s.id) ev ON TRUE
-         LEFT JOIN LATERAL (SELECT SUM(p.amount) AS cash_sales FROM gcims.sales_orders o JOIN gcims.payments p ON p.company_id=o.company_id AND p.order_id=o.id
-           WHERE o.company_id=s.company_id AND o.cashier_shift_id=s.id AND p.method='cash' AND p.status='succeeded') sales ON TRUE
         WHERE s.company_id=$1 AND s.outlet_id=$2
           AND (s.opened_at AT TIME ZONE outlet.timezone_name)::date BETWEEN $3::date AND $4::date
           AND ($5::uuid IS NULL OR s.cashier_user_id=$5)
@@ -630,22 +603,12 @@ export async function adminRoutes(app) {
     const range = await reportRange(companyId, outletId, parsed.data);
     const result = await db.query(
       `SELECT s.status,s.opened_at,s.closed_at,s.opening_cash_amount::text,s.closing_cash_amount::text,
-              COALESCE(s.expected_cash_amount,s.opening_cash_amount+COALESCE(ev.cash_in,0)-COALESCE(ev.cash_out,0)+COALESCE(sales.cash_sales,0))::text AS expected_cash_amount,
+              COALESCE(s.expected_cash_amount,s.opening_cash_amount+COALESCE((SELECT SUM(amount) FILTER (WHERE event_type='cash_in') FROM gcims.cash_drawer_events WHERE company_id=s.company_id AND cashier_shift_id=s.id),0)-COALESCE((SELECT SUM(amount) FILTER (WHERE event_type='cash_out') FROM gcims.cash_drawer_events WHERE company_id=s.company_id AND cashier_shift_id=s.id),0)+COALESCE((SELECT SUM(p.amount) FROM gcims.sales_orders o JOIN gcims.payments p ON p.company_id=o.company_id AND p.order_id=o.id WHERE o.company_id=s.company_id AND o.cashier_shift_id=s.id AND p.method='cash' AND p.status='succeeded'),0))::text AS expected_cash_amount,
               s.variance_amount::text,s.closing_note,u.full_name AS cashier_name,
-              COALESCE(ev.cash_in,0)::text AS cash_in_amount,COALESCE(ev.cash_out,0)::text AS cash_out_amount,
-              COALESCE(sales.cash_sales,0)::text AS cash_sales_amount
+              COALESCE((SELECT SUM(amount) FILTER (WHERE event_type='cash_in') FROM gcims.cash_drawer_events WHERE company_id=s.company_id AND cashier_shift_id=s.id),0)::text AS cash_in_amount,COALESCE((SELECT SUM(amount) FILTER (WHERE event_type='cash_out') FROM gcims.cash_drawer_events WHERE company_id=s.company_id AND cashier_shift_id=s.id),0)::text AS cash_out_amount,
+              COALESCE((SELECT SUM(p.amount) FROM gcims.sales_orders o JOIN gcims.payments p ON p.company_id=o.company_id AND p.order_id=o.id WHERE o.company_id=s.company_id AND o.cashier_shift_id=s.id AND p.method='cash' AND p.status='succeeded'),0)::text AS cash_sales_amount
          FROM gcims.cashier_shifts s JOIN gcims.users u ON u.id=s.cashier_user_id
          JOIN gcims.outlets outlet ON outlet.company_id=s.company_id AND outlet.id=s.outlet_id
-         LEFT JOIN LATERAL (
-           SELECT SUM(amount) FILTER(WHERE event_type='cash_in') AS cash_in,
-                  SUM(amount) FILTER(WHERE event_type='cash_out') AS cash_out
-             FROM gcims.cash_drawer_events WHERE company_id=s.company_id AND cashier_shift_id=s.id
-         ) ev ON TRUE
-         LEFT JOIN LATERAL (
-           SELECT SUM(p.amount) AS cash_sales
-             FROM gcims.sales_orders o JOIN gcims.payments p ON p.company_id=o.company_id AND p.order_id=o.id
-            WHERE o.company_id=s.company_id AND o.cashier_shift_id=s.id AND p.method='cash' AND p.status='succeeded'
-         ) sales ON TRUE
         WHERE s.company_id=$1 AND s.outlet_id=$2
           AND (s.opened_at AT TIME ZONE outlet.timezone_name)::date BETWEEN $3::date AND $4::date
           AND ($5::uuid IS NULL OR s.cashier_user_id=$5)
@@ -713,51 +676,20 @@ export async function adminRoutes(app) {
       `SELECT ii.id,ii.sku,ii.name,ii.description,ii.is_active,ii.track_lot,ii.track_expiry,
               ii.allow_negative_stock,ii.minimum_stock_base::text,ii.safety_stock_base::text,
               u.code AS base_uom_code,ic.name AS category_name,
-              COALESCE(SUM(loc.qty::numeric),0)::text AS on_hand_qty_base,
-              COUNT(loc.stock_location_id)::integer AS active_location_count,
-              expiry.earliest_stock_expiry_date::text AS earliest_stock_expiry_date,
-              expiry.next_expiry_date::text AS next_expiry_date,
-              COALESCE(expiry.expired_stock_qty,0)::numeric(18,6)::text AS expired_stock_qty,
-              COALESCE(expiry.expiring_soon_stock_qty,0)::numeric(18,6)::text AS expiring_soon_stock_qty,
-              COALESCE(jsonb_agg(jsonb_build_object('id',loc.stock_location_id,'code',loc.location_code,'name',loc.location_name,'type',loc.location_type,'quantity',loc.qty) ORDER BY loc.location_name)
-                FILTER (WHERE loc.stock_location_id IS NOT NULL),'[]'::jsonb) AS stock_by_location
+              COALESCE((SELECT SUM(t.qty) FROM (SELECT COALESCE(SUM(soh.on_hand_qty_base),0) AS qty FROM gcims.stock_locations sl LEFT JOIN gcims.v_stock_on_hand soh ON soh.company_id=sl.company_id AND soh.outlet_id=sl.outlet_id AND soh.stock_location_id=sl.id AND soh.inventory_item_id=ii.id WHERE sl.company_id=ii.company_id AND sl.outlet_id=$2 AND sl.is_active GROUP BY sl.id) t),0)::text AS on_hand_qty_base,
+              (SELECT COUNT(*) FROM gcims.stock_locations sl WHERE sl.company_id=ii.company_id AND sl.outlet_id=$2 AND sl.is_active)::integer AS active_location_count,
+              (SELECT MIN(il.expiry_date) FILTER (WHERE COALESCE(lot_balance.on_hand_qty_base,0)>0) FROM gcims.inventory_lots il JOIN gcims.stock_locations expiry_location ON expiry_location.company_id=il.company_id AND expiry_location.outlet_id=$2 AND expiry_location.id=il.stock_location_id AND expiry_location.is_active LEFT JOIN gcims.v_stock_on_hand lot_balance ON lot_balance.company_id=il.company_id AND lot_balance.outlet_id=expiry_location.outlet_id AND lot_balance.stock_location_id=il.stock_location_id AND lot_balance.inventory_item_id=il.inventory_item_id AND lot_balance.lot_id=il.id WHERE ii.track_expiry AND il.company_id=ii.company_id AND il.inventory_item_id=ii.id)::text AS earliest_stock_expiry_date,
+              (SELECT MIN(il.expiry_date) FILTER (WHERE COALESCE(lot_balance.on_hand_qty_base,0)>0 AND il.expiry_date >= (now() AT TIME ZONE o.timezone_name)::date) FROM gcims.inventory_lots il JOIN gcims.stock_locations expiry_location ON expiry_location.company_id=il.company_id AND expiry_location.outlet_id=$2 AND expiry_location.id=il.stock_location_id AND expiry_location.is_active LEFT JOIN gcims.v_stock_on_hand lot_balance ON lot_balance.company_id=il.company_id AND lot_balance.outlet_id=expiry_location.outlet_id AND lot_balance.stock_location_id=il.stock_location_id AND lot_balance.inventory_item_id=il.inventory_item_id AND lot_balance.lot_id=il.id WHERE ii.track_expiry AND il.company_id=ii.company_id AND il.inventory_item_id=ii.id)::text AS next_expiry_date,
+              COALESCE((SELECT SUM(max(COALESCE(lot_balance.on_hand_qty_base,0),0)) FILTER (WHERE il.expiry_date < (now() AT TIME ZONE o.timezone_name)::date) FROM gcims.inventory_lots il JOIN gcims.stock_locations expiry_location ON expiry_location.company_id=il.company_id AND expiry_location.outlet_id=$2 AND expiry_location.id=il.stock_location_id AND expiry_location.is_active LEFT JOIN gcims.v_stock_on_hand lot_balance ON lot_balance.company_id=il.company_id AND lot_balance.outlet_id=expiry_location.outlet_id AND lot_balance.stock_location_id=il.stock_location_id AND lot_balance.inventory_item_id=il.inventory_item_id AND lot_balance.lot_id=il.id WHERE ii.track_expiry AND il.company_id=ii.company_id AND il.inventory_item_id=ii.id),0)::numeric(18,6)::text AS expired_stock_qty,
+              COALESCE((SELECT SUM(max(COALESCE(lot_balance.on_hand_qty_base,0),0)) FILTER (WHERE il.expiry_date BETWEEN (now() AT TIME ZONE o.timezone_name)::date AND (now() AT TIME ZONE o.timezone_name)::date + 30) FROM gcims.inventory_lots il JOIN gcims.stock_locations expiry_location ON expiry_location.company_id=il.company_id AND expiry_location.outlet_id=$2 AND expiry_location.id=il.stock_location_id AND expiry_location.is_active LEFT JOIN gcims.v_stock_on_hand lot_balance ON lot_balance.company_id=il.company_id AND lot_balance.outlet_id=expiry_location.outlet_id AND lot_balance.stock_location_id=il.stock_location_id AND lot_balance.inventory_item_id=il.inventory_item_id AND lot_balance.lot_id=il.id WHERE ii.track_expiry AND il.company_id=ii.company_id AND il.inventory_item_id=ii.id),0)::numeric(18,6)::text AS expiring_soon_stock_qty,
+              COALESCE((SELECT json_group_array(json_object('id',t.stock_location_id,'code',t.location_code,'name',t.location_name,'type',t.location_type,'quantity',t.qty)) FROM (SELECT sl.id AS stock_location_id,sl.code AS location_code,sl.name AS location_name,sl.location_type,COALESCE(SUM(soh.on_hand_qty_base),0)::text AS qty FROM gcims.stock_locations sl LEFT JOIN gcims.v_stock_on_hand soh ON soh.company_id=sl.company_id AND soh.outlet_id=sl.outlet_id AND soh.stock_location_id=sl.id AND soh.inventory_item_id=ii.id WHERE sl.company_id=ii.company_id AND sl.outlet_id=$2 AND sl.is_active GROUP BY sl.id ORDER BY sl.name) t),'[]') AS stock_by_location
          FROM gcims.inventory_items ii
          JOIN gcims.uoms u ON u.id=ii.base_uom_id
          JOIN gcims.outlets o ON o.company_id=ii.company_id AND o.id=$2
          LEFT JOIN gcims.inventory_categories ic ON ic.company_id=ii.company_id AND ic.id=ii.category_id
-         LEFT JOIN LATERAL (
-           SELECT sl.id AS stock_location_id,sl.code AS location_code,sl.name AS location_name,
-                  sl.location_type,COALESCE(SUM(soh.on_hand_qty_base),0)::text AS qty
-             FROM gcims.stock_locations sl
-             LEFT JOIN gcims.v_stock_on_hand soh
-               ON soh.company_id=sl.company_id AND soh.outlet_id=sl.outlet_id
-              AND soh.stock_location_id=sl.id AND soh.inventory_item_id=ii.id
-            WHERE sl.company_id=ii.company_id AND sl.outlet_id=$2 AND sl.is_active
-            GROUP BY sl.id
-         ) loc ON TRUE
-         LEFT JOIN LATERAL (
-           SELECT MIN(il.expiry_date) FILTER (WHERE COALESCE(lot_balance.on_hand_qty_base,0)>0) AS earliest_stock_expiry_date,
-                  MIN(il.expiry_date) FILTER (WHERE COALESCE(lot_balance.on_hand_qty_base,0)>0
-                    AND il.expiry_date >= (now() AT TIME ZONE o.timezone_name)::date) AS next_expiry_date,
-                  SUM(GREATEST(COALESCE(lot_balance.on_hand_qty_base,0),0)) FILTER (
-                    WHERE il.expiry_date < (now() AT TIME ZONE o.timezone_name)::date) AS expired_stock_qty,
-                  SUM(GREATEST(COALESCE(lot_balance.on_hand_qty_base,0),0)) FILTER (
-                    WHERE il.expiry_date BETWEEN (now() AT TIME ZONE o.timezone_name)::date
-                      AND (now() AT TIME ZONE o.timezone_name)::date + 30) AS expiring_soon_stock_qty
-             FROM gcims.inventory_lots il
-             JOIN gcims.stock_locations expiry_location
-               ON expiry_location.company_id=il.company_id AND expiry_location.outlet_id=$2
-              AND expiry_location.id=il.stock_location_id AND expiry_location.is_active
-             LEFT JOIN gcims.v_stock_on_hand lot_balance
-               ON lot_balance.company_id=il.company_id AND lot_balance.outlet_id=expiry_location.outlet_id
-              AND lot_balance.stock_location_id=il.stock_location_id AND lot_balance.inventory_item_id=il.inventory_item_id
-              AND lot_balance.lot_id=il.id
-            WHERE ii.track_expiry AND il.company_id=ii.company_id AND il.inventory_item_id=ii.id
-         ) expiry ON TRUE
         WHERE ii.company_id=$1
           AND ($3::text IS NULL OR ii.name ILIKE '%'||$3||'%' OR ii.sku ILIKE '%'||$3||'%' OR ic.name ILIKE '%'||$3||'%')
-        GROUP BY ii.id,u.code,ic.name,expiry.earliest_stock_expiry_date,expiry.next_expiry_date,
-                 expiry.expired_stock_qty,expiry.expiring_soon_stock_qty
+        GROUP BY ii.id,u.code,ic.name
         ORDER BY ii.is_active DESC,ii.name,ii.sku
         LIMIT 300`,
       [companyId, outletId, parsed.data.q || null]
@@ -767,7 +699,7 @@ export async function adminRoutes(app) {
       const minimum = Number(row.minimum_stock_base);
       return { ...row, on_hand_qty_base: row.on_hand_qty_base, minimum_stock_base: row.minimum_stock_base,
         safety_stock_base: row.safety_stock_base, active_location_count: Number(row.active_location_count),
-        stock_by_location: row.stock_by_location,
+        stock_by_location: typeof row.stock_by_location === 'string' ? JSON.parse(row.stock_by_location) : (row.stock_by_location ?? []),
         expired_stock_qty: row.expired_stock_qty, expiring_soon_stock_qty: row.expiring_soon_stock_qty,
         earliest_stock_expiry_date: row.earliest_stock_expiry_date, next_expiry_date: row.next_expiry_date,
         stock_status: !row.is_active ? 'inactive' : minimum > 0 && onHand < minimum ? 'low' : 'okay' };
