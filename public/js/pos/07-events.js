@@ -127,6 +127,8 @@ function initialize() {
   }));
   $('#table-label').addEventListener('input', (event) => { state.tableLabel = event.target.value; state.draftDirty = Boolean(state.currentOrder); });
   $('#customer-note').addEventListener('input', () => { state.draftDirty = Boolean(state.currentOrder); });
+  $('#discount-type').addEventListener('change', syncDiscountFromControls);
+  $('#discount-value-input').addEventListener('input', syncDiscountFromControls);
   $('#stock-location-select').addEventListener('change', (event) => {
     const previousLocationId = state.stockLocationId;
     const nextLocationId = event.target.value;

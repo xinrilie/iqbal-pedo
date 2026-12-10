@@ -129,6 +129,7 @@ async function resumeShiftDraft(orderId, button) {
       };
     });
     state.currentOrder = order;
+    state.cartDiscount = Number(order.discount_amount || 0) > 0 ? { type: 'fixed', value: Number(order.discount_amount) } : null;
     state.cart = restoredLines;
     state.orderKey = null;
     state.paymentKey = makeKey();

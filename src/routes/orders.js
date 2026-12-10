@@ -15,11 +15,15 @@ const CreateOrder = z.object({
   table_label: z.string().max(40).nullable().optional(),
   queue_name: z.string().max(100).nullable().optional(),
   customer_note: z.string().max(1000).nullable().optional(),
+  discount_type: z.enum(['percent', 'fixed']).optional(),
+  discount_value: z.number().int().positive().max(1000000000).optional(),
   lines: z.array(Line).min(1).max(50)
 });
 const ReplaceItems = z.object({
   lines: z.array(Line).min(1).max(50),
-  customer_note: z.string().max(1000).nullable().optional()
+  customer_note: z.string().max(1000).nullable().optional(),
+  discount_type: z.enum(['percent', 'fixed']).optional(),
+  discount_value: z.number().int().positive().max(1000000000).optional()
 });
 const CancelDraft = z.object({ reason: z.string().trim().min(2).max(240).default('Draft dibatalkan oleh kasir') });
 
@@ -45,6 +49,7 @@ export async function orderRoutes(app) {
     if (request.params.outletId !== request.gcims.outletId) throw notFound('Outlet tidak ditemukan.');
     const parsed = CreateOrder.safeParse(request.body);
     if (!parsed.success) throw badRequest('Payload order tidak valid.', parsed.error.issues);
+    if (parsed.data.discount_value) await app.requirePermission('pos.order.discount')(request);
     const result = await createDraftOrder({
       ...request.gcims,
       userId: request.gcims.userId,
@@ -63,6 +68,7 @@ export async function orderRoutes(app) {
   }, async (request) => {
     const parsed = ReplaceItems.safeParse(request.body);
     if (!parsed.success) throw badRequest('Payload keranjang tidak valid.', parsed.error.issues);
+    if (parsed.data.discount_value) await app.requirePermission('pos.order.discount')(request);
     const rawIfMatch = request.headers['if-match'];
     const expectedVersion = Number(String(rawIfMatch ?? '').replaceAll('"', ''));
     return replaceDraftOrderItems({

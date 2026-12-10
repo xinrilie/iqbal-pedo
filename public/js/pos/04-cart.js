@@ -43,11 +43,39 @@ function setCartOpen(open) {
   else $('#search-input').focus({ preventScroll: true });
 }
 
+function cartDiscountAmount(subtotal) {
+  if (!state.cartDiscount) return 0;
+  if (state.cartDiscount.type === 'percent') return Math.min(subtotal, Math.round(subtotal * state.cartDiscount.value / 10000));
+  return Math.min(subtotal, state.cartDiscount.value);
+}
+
+function syncDiscountFromControls() {
+  const type = $('#discount-type')?.value || '';
+  const raw = Number($('#discount-value-input')?.value || 0);
+  const value = type === 'percent' ? Math.round(raw * 100) : Math.floor(raw);
+  state.cartDiscount = type ? { type, value } : null;
+  state.draftDirty = Boolean(state.currentOrder);
+  renderCart();
+}
+
+function syncDiscountControls() {
+  const controls = $('#discount-controls');
+  if (!controls) return;
+  controls.classList.toggle('hidden', !state.permissions.includes('pos.order.discount'));
+  if (document.activeElement?.id !== 'discount-value-input') {
+    const v = state.cartDiscount?.value ?? '';
+    $('#discount-value-input').value = state.cartDiscount?.type === 'percent' ? v / 100 : v;
+  }
+  if (document.activeElement?.id !== 'discount-type') $('#discount-type').value = state.cartDiscount?.type ?? '';
+}
+
 function renderCart() {
   const lines = $('#cart-lines');
   const subtotal = cartSubtotal();
   const itemCount = state.cart.reduce((sum, line) => sum + line.quantity, 0);
-  const total = state.currentOrder?.grand_total_amount ?? subtotal;
+  if (!state.cart.length && !state.currentOrder) state.cartDiscount = null;
+  const clientDiscount = state.currentOrder ? Number(state.currentOrder.discount_amount || 0) : cartDiscountAmount(subtotal);
+  const total = state.currentOrder?.grand_total_amount ?? Math.max(0, subtotal - clientDiscount);
   $('#floating-cart-count').textContent = `${itemCount} item`;
   $('#floating-cart-total').textContent = formatMoney(total);
   $('#cart-launcher').classList.toggle('hidden', itemCount === 0);
@@ -57,8 +85,10 @@ function renderCart() {
     ? `${state.currentOrder.order_number} · Draft`
     : 'Keranjang baru';
   $('#subtotal-value').textContent = formatMoney(subtotal);
+  $('#discount-amount-value').textContent = formatMoney(clientDiscount);
+  syncDiscountControls();
   $('#tax-value').textContent = state.currentOrder ? formatMoney(state.currentOrder.tax_amount) : 'Dihitung saat lanjut';
-  $('#total-value').textContent = state.currentOrder ? formatMoney(state.currentOrder.grand_total_amount) : formatMoney(subtotal);
+  $('#total-value').textContent = state.currentOrder ? formatMoney(state.currentOrder.grand_total_amount) : formatMoney(Math.max(0, subtotal - clientDiscount));
   $('#checkout-label').textContent = state.paymentRequest ? 'Ulangi pembayaran' : state.currentOrder ? 'Lanjutkan bayar' : `Lanjut bayar · ${itemCount} item`;
   $('#checkout-button').disabled = !state.cart.length || state.busy || !state.shift;
   $('#clear-cart').disabled = !state.cart.length || state.busy;
@@ -109,6 +139,7 @@ function orderBody() {
     lines: serializeCart()
   };
   if (state.orderType === 'dine_in') body.table_label = $('#table-label').value.trim() || null;
+  if (state.cartDiscount?.value > 0) { body.discount_type = state.cartDiscount.type; body.discount_value = state.cartDiscount.value; }
   return body;
 }
 
@@ -128,7 +159,7 @@ async function ensureDraftOrder() {
     const updated = await request(`/orders/${encodeURIComponent(state.currentOrder.id)}/items`, {
       method: 'PUT',
       headers: { 'if-match': String(state.currentOrder.version_no) },
-      body: { lines: serializeCart(), customer_note: $('#customer-note').value.trim() || null }
+      body: { lines: serializeCart(), customer_note: $('#customer-note').value.trim() || null, ...(state.cartDiscount?.value > 0 ? { discount_type: state.cartDiscount.type, discount_value: state.cartDiscount.value } : {}) }
     });
     state.currentOrder = updated;
     state.draftDirty = false;

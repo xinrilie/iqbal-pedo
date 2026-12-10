@@ -32,6 +32,7 @@ const state = {
   paymentKey: null,
   paymentRequest: null,
   draftDirty: false,
+  cartDiscount: null,
   busy: false
 };
 
@@ -157,6 +158,7 @@ function signOut(message = '') {
   state.paymentRequest = null;
   state.draftDirty = false;
   state.lastReceipt = null;
+  state.cartDiscount = null;
   state.history = [];
   $('#payment-modal').classList.add('hidden');
   showLogin(message);

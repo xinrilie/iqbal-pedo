@@ -55,19 +55,51 @@ async function getVariantForOutlet(client, companyId, outletId, variantId) {
   return row;
 }
 
-async function insertOrderLines(client, { companyId, outletId, orderId, lines, taxRate }) {
-  let subtotal = 0;
-  let taxTotal = 0;
-  const normalizedLines = [];
+function computeLineDiscounts(discount, grosses) {
+  const subtotal = grosses.reduce((sum, gross) => sum + gross, 0);
+  if (!discount) return { discounts: grosses.map(() => 0), discountTotal: 0 };
+  const { type, value } = discount;
+  if (type !== 'percent' && type !== 'fixed') {
+    throw unprocessable('DISCOUNT_INVALID', 'Jenis diskon harus percent atau fixed.');
+  }
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw unprocessable('DISCOUNT_INVALID', 'Nilai diskon tidak valid.');
+  }
+  let discountTotal;
+  if (type === 'percent') {
+    if (value > 10000) throw unprocessable('DISCOUNT_INVALID', 'Diskon persen tidak boleh melebihi 100%.');
+    discountTotal = Number((BigInt(subtotal) * BigInt(value) + 5000n) / 10000n);
+  } else {
+    if (value > subtotal) throw unprocessable('DISCOUNT_EXCEEDS_SUBTOTAL', 'Diskon tidak boleh melebihi subtotal.');
+    discountTotal = value;
+  }
+  const discounts = grosses.map((gross) =>
+    subtotal > 0 ? Number((BigInt(discountTotal) * BigInt(gross)) / BigInt(subtotal)) : 0);
+  let remainder = discountTotal - discounts.reduce((sum, d) => sum + d, 0);
+  for (let i = 0; remainder > 0 && i < discounts.length; i += 1) {
+    if (discounts[i] < grosses[i]) { discounts[i] += 1; remainder -= 1; }
+  }
+  return { discounts, discountTotal };
+}
 
-  for (let index = 0; index < lines.length; index += 1) {
-    const input = lines[index];
+async function insertOrderLines(client, { companyId, outletId, orderId, lines, taxRate, discount = null }) {
+  const priced = [];
+  for (const input of lines) {
     const milli = quantityToMilli(input.quantity);
     const quantity = formatMilli(milli);
     const variant = await getVariantForOutlet(client, companyId, outletId, input.menu_variant_id);
     const unitPrice = safeInteger(variant.price_amount, 'Harga varian melebihi batas integer aman.');
-    const gross = lineGrossAmount(unitPrice, quantity);
-    const discount = 0;
+    priced.push({ input, quantity, variant, unitPrice, gross: lineGrossAmount(unitPrice, quantity) });
+  }
+  const subtotal = priced.reduce((sum, line) => sum + line.gross, 0);
+  const { discounts, discountTotal } = computeLineDiscounts(discount, priced.map((line) => line.gross));
+
+  let taxTotal = 0;
+  const normalizedLines = [];
+
+  for (let index = 0; index < priced.length; index += 1) {
+    const { input, quantity, variant, unitPrice, gross } = priced[index];
+    const discount = discounts[index];
     const tax = taxAmount(gross - discount, taxRate);
     const total = gross - discount + tax;
 
@@ -122,7 +154,6 @@ async function insertOrderLines(client, { companyId, outletId, orderId, lines, t
       );
     }
 
-    subtotal += gross;
     taxTotal += tax;
     normalizedLines.push({
       id: orderItemId,
@@ -137,7 +168,7 @@ async function insertOrderLines(client, { companyId, outletId, orderId, lines, t
       item_note: input.item_note ?? null
     });
   }
-  return { subtotal, taxTotal, lines: normalizedLines };
+  return { subtotal, discountTotal, taxTotal, lines: normalizedLines };
 }
 
 export async function createDraftOrder({ companyId, outletId, userId, idempotencyKey, body }) {
@@ -190,13 +221,16 @@ export async function createDraftOrder({ companyId, outletId, userId, idempotenc
        userId, shift.rows[0].id, idempotencyKey, hash]
     )).rows[0].id;
 
-    const calculated = await insertOrderLines(client, { companyId, outletId, orderId, lines: body.lines, taxRate });
+    const calculated = await insertOrderLines(client, {
+      companyId, outletId, orderId, lines: body.lines, taxRate,
+      discount: body.discount_type ? { type: body.discount_type, value: body.discount_value } : null,
+    });
     await client.query(
       `UPDATE gcims.sales_orders
-          SET gross_subtotal_amount = $2, discount_amount = 0,
-              tax_amount = $3, grand_total_amount = $2::bigint + $3::bigint,
+          SET gross_subtotal_amount = $2, discount_amount = $4,
+              tax_amount = $3, grand_total_amount = $2::bigint - $4::bigint + $3::bigint,
               placed_at = now(), updated_at = now()
-        WHERE id = $1`, [orderId, calculated.subtotal, calculated.taxTotal]
+        WHERE id = $1`, [orderId, calculated.subtotal, calculated.taxTotal, calculated.discountTotal]
     );
     return { id: orderId, replay: false };
   });
@@ -222,15 +256,19 @@ export async function replaceDraftOrderItems({ companyId, outletId, orderId, use
       await client.query('DELETE FROM gcims.sales_order_items WHERE order_id = $1', [orderId]);
     }
     const taxRate = await resolveTaxRate(client, companyId, outletId);
-    const calculated = await insertOrderLines(client, { companyId, outletId, orderId, lines: body.lines, taxRate });
+    const calculated = await insertOrderLines(client, {
+      companyId, outletId, orderId, lines: body.lines, taxRate,
+      discount: body.discount_type ? { type: body.discount_type, value: body.discount_value } : null,
+    });
     await client.query(
       `UPDATE gcims.sales_orders
-          SET gross_subtotal_amount = $2, discount_amount = 0,
-              tax_amount = $3, grand_total_amount = $2::bigint + $3::bigint,
-              customer_note = $4, version_no = version_no + 1,
+          SET gross_subtotal_amount = $2, discount_amount = $4,
+              tax_amount = $3, grand_total_amount = $2::bigint - $4::bigint + $3::bigint,
+              customer_note = $5, version_no = version_no + 1,
               updated_at = now()
         WHERE id = $1`,
-      [orderId, calculated.subtotal, calculated.taxTotal, Object.hasOwn(body, 'customer_note') ? body.customer_note : order.customer_note]
+      [orderId, calculated.subtotal, calculated.taxTotal, calculated.discountTotal,
+       Object.hasOwn(body, 'customer_note') ? body.customer_note : order.customer_note]
     );
     await client.query(
       `INSERT INTO gcims.audit_logs
