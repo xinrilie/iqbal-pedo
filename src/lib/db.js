@@ -96,7 +96,7 @@ function convertSql(sql, params = []) {
       const value = params[idx];
       if (anyEq !== undefined) {
         bound.push(JSON.stringify(Array.isArray(value) ? value : [value]));
-        return 'IN (SELECT value FROM json_each(?))';
+        return ' IN (SELECT value FROM json_each(?))';
       }
       if (anyBare !== undefined) {
         bound.push(JSON.stringify(Array.isArray(value) ? value : [value]));

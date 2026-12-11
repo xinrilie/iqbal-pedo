@@ -80,3 +80,15 @@ test('security and catalog regression guards are present in service source', asy
   assert.match(kds, /ORDER BY priority, queued_at, id/);
   assert.doesNotMatch(kds, /for \(const row of pageRows\) tickets\.push\(await getTicket/);
 });
+
+test('recipe quantity inputs allow imported high-precision quantities', async () => {
+  const menus = await readFile(resolve('public/js/admin/03-menus.js'), 'utf8');
+  assert.doesNotMatch(menus, /name="quantity_base"[^>]*step="0\.000001"/);
+  assert.match(menus, /name="quantity_base"[^>]*step="any"/);
+});
+
+test('POS session restore marks the restored session authenticated', async () => {
+  const core = await readFile(resolve('public/js/pos/01-core.js'), 'utf8');
+  const initialize = core.slice(core.indexOf('async function initializeApp()'));
+  assert.match(initialize, /const identity = await request\('\/auth\/me'\);\s*state\.authenticated = true;/);
+});

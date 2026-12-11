@@ -405,7 +405,7 @@ export async function adminRoutes(app) {
       const updated=await client.query(
         `UPDATE gcims.users u SET password_hash=$3,auth_token_version=auth_token_version+1,updated_at=now()
           FROM gcims.company_memberships cm JOIN gcims.user_role_assignments ura ON ura.company_id=cm.company_id AND ura.user_id=cm.user_id AND ura.outlet_id IS NULL JOIN gcims.roles r ON r.company_id=ura.company_id AND r.id=ura.role_id AND r.code='ADMIN' AND r.scope='company'
-         WHERE cm.company_id=$1 AND cm.user_id=u.id AND cm.membership_status='active' AND ura.company_id=$1 AND u.id=$2 RETURNING u.id`,
+         WHERE cm.company_id=$1 AND cm.user_id=u.id AND cm.membership_status='active' AND ura.company_id=$1 AND u.id=$2 RETURNING id`,
         [companyId,request.params.adminId,hash]
       );
       if(!updated.rowCount)throw notFound('Akun admin tidak ditemukan.');
@@ -499,7 +499,7 @@ export async function adminRoutes(app) {
         `UPDATE gcims.users u SET password_hash=$4,auth_token_version=auth_token_version+1,updated_at=now()
           FROM gcims.user_role_assignments ura JOIN gcims.roles r ON r.company_id=ura.company_id AND r.id=ura.role_id
          WHERE u.id=$3 AND ura.company_id=$1 AND ura.user_id=u.id AND ura.outlet_id=$2 AND r.code='CASHIER'
-         RETURNING u.id`, [companyId,outletId,request.params.cashierId,hash]
+         RETURNING id`, [companyId,outletId,request.params.cashierId,hash]
       );
       if (!result.rowCount) throw notFound('Akun kasir tidak ditemukan.');
       await client.query(
@@ -521,7 +521,7 @@ export async function adminRoutes(app) {
         `UPDATE gcims.users u SET pin_hash=$4,auth_token_version=auth_token_version+1,updated_at=now()
           FROM gcims.user_role_assignments ura JOIN gcims.roles r ON r.company_id=ura.company_id AND r.id=ura.role_id
          WHERE u.id=$3 AND ura.company_id=$1 AND ura.user_id=u.id AND ura.outlet_id=$2 AND r.code='CASHIER'
-         RETURNING u.id`, [companyId,outletId,request.params.cashierId,hash]
+         RETURNING id`, [companyId,outletId,request.params.cashierId,hash]
       );
       if (!result.rowCount) throw notFound('Akun kasir tidak ditemukan.');
       await client.query(

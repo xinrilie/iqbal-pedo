@@ -152,7 +152,7 @@ export async function countStocktakeLine({ companyId, outletId, stocktakeId, lin
     if (header.status !== 'counting') throw conflict('STOCKTAKE_NOT_COUNTING', 'Item hanya bisa dicatat saat stok opname berstatus menghitung.');
     const updated = await client.query(
       `UPDATE gcims.stocktake_items
-          SET counted_qty_base=$5::numeric,reason_code=$6,notes=$7,counted_by=$8,counted_at=now()
+          SET counted_qty_base=$5::numeric,variance_qty_base=$5::numeric-system_qty_base,reason_code=$6,notes=$7,counted_by=$8,counted_at=now()
         WHERE company_id=$1 AND stocktake_id=$2 AND stock_location_id=$3 AND id=$4
         RETURNING id,inventory_item_id,counted_qty_base::numeric(18,6)::text,variance_qty_base::numeric(18,6)::text`,
       [companyId,stocktakeId,header.stock_location_id,lineId,countedQty,reasonCode??null,notes??null,userId]
@@ -172,7 +172,7 @@ export async function submitStocktake({ companyId, outletId, stocktakeId, userId
     if (header.status !== 'counting') throw conflict('INVALID_STOCKTAKE_TRANSITION','Stok opname hanya bisa dikirim saat status menghitung.');
     const incomplete = await client.query(
       `SELECT COUNT(*) FILTER (WHERE counted_qty_base IS NULL)::integer AS uncounted,
-              COUNT(*) FILTER (WHERE variance_qty_base<>0 AND NULLIF(btrim(reason_code),'') IS NULL)::integer AS missing_reason
+              COUNT(*) FILTER (WHERE variance_qty_base<>0 AND NULLIF(trim(reason_code),'') IS NULL)::integer AS missing_reason
          FROM gcims.stocktake_items WHERE company_id=$1 AND stocktake_id=$2`,[companyId,stocktakeId]
     );
     if (incomplete.rows[0].uncounted) throw conflict('STOCKTAKE_LINES_UNCOUNTED',`${incomplete.rows[0].uncounted} item belum dihitung.`);

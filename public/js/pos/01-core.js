@@ -185,6 +185,7 @@ async function initializeApp() {
   $('#success-view').classList.add('hidden');
   try {
     const identity = await request('/auth/me');
+    state.authenticated = true;
     state.csrfToken = identity.csrf_token;
     state.permissions = identity.permissions ?? [];
     state.user = identity.user ?? state.user;
