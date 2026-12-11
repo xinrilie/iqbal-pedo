@@ -174,3 +174,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .admin-nav a em{font-size:9px}
 .admin-nav a>span svg{display:block;margin:0 auto}
 
+
+.eyebrow{text-transform:lowercase;letter-spacing:.02em;font-size:12px}
+.admin-nav a.active{color:var(--orange-dark)}
+.admin-nav a{min-height:40px}
+.admin-sidebar{padding:14px 18px 12px}
+.admin-brand img{width:36px;height:36px}
+.outlet-card{margin-top:12px;padding:10px}
+.page-heading h1,#welcome-title,.panel-heading h2,.metric-value{font-family:Georgia,'Iowan Old Style','Times New Roman',serif}
+.page-heading h1,#welcome-title{font-weight:600;letter-spacing:-.01em}
+

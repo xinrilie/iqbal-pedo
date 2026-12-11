@@ -18,7 +18,7 @@ const companyName = env.BOOTSTRAP_COMPANY_NAME || 'Gourmet Coffee';
 const outletCode = env.BOOTSTRAP_OUTLET_CODE || env.GCIMS_DEFAULT_OUTLET_CODE || 'MAIN';
 const outletName = env.BOOTSTRAP_OUTLET_NAME || 'Gourmet Coffee';
 const stockLocationCode = env.BOOTSTRAP_STOCK_LOCATION_CODE || 'MAIN';
-const stockLocationName = env.BOOTSTRAP_STOCK_LOCATION_NAME || 'Gudang Utama';
+const stockLocationName = env.BOOTSTRAP_STOCK_LOCATION_NAME || 'Bar & Dapur';
 const permissions = [
   ['pos.catalog.read', 'pos', 'Melihat katalog POS'],
   ['pos.order.create', 'pos', 'Membuat draft pesanan'],

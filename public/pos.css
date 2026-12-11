@@ -525,3 +525,8 @@ select:focus-visible, a:focus-visible { outline: 3px solid #6f321e; outline-offs
 .history-card span{font-size:10px}
 .nav-icon svg{display:block;margin:0 auto}
 
+
+.eyebrow{text-transform:lowercase;letter-spacing:.02em;font-size:12px}
+.workspace-heading h1,.section-title h2,.login-card h1,.cart-heading h2,.payment-dialog h2{font-family:Georgia,'Iowan Old Style','Times New Roman',serif;font-weight:600;letter-spacing:-.01em}
+.product-monogram{color:#8a5a2b;text-shadow:0 1px 0 rgba(255,255,255,.4)}
+

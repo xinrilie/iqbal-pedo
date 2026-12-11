@@ -14,3 +14,8 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 .mode-btn{flex:1;padding:9px 10px;border:1px solid var(--line,#e8e1d7);border-radius:9px;background:#fff;font-weight:700;cursor:pointer}
 .mode-btn.selected{background:#302b27;color:#fff;border-color:#302b27}
 
+
+.eyebrow{text-transform:lowercase;letter-spacing:.02em;font-size:12px}
+.login-card h1{font-family:Georgia,'Iowan Old Style','Times New Roman',serif;font-weight:600;letter-spacing:-.01em}
+.login-page{background-image:radial-gradient(rgba(197,72,18,.08) 1.5px,transparent 1.6px);background-size:22px 22px}
+

@@ -15,7 +15,7 @@
         <span><strong>GOURMET'S COFFEE CO.</strong><small>CAFÉ & MART</small></span>
       </a>
       <section class="login-card" aria-labelledby="login-title">
-        <p class="eyebrow">SISTEM OPERASIONAL</p>
+        
         <h1 id="login-title">Selamat datang</h1>
         <p class="intro">Masuk dengan akunmu. Kami akan membuka halaman sesuai peran akun.</p>
         <div class="login-modes" role="group" aria-label="Mode masuk"><button type="button" id="mode-password" class="mode-btn selected">Password</button><button type="button" id="mode-pin" class="mode-btn">PIN Kasir</button></div>
@@ -23,7 +23,7 @@
           <label>Username<input name="username" type="text" autocomplete="username" autocapitalize="none" required autofocus></label>
           <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
           <p id="login-error" class="error hidden" role="alert"></p>
-          <button type="submit"><span>Masuk</span><span aria-hidden="true">→</span></button>
+          <button type="submit"><span>Masuk</span></button>
         </form>
         <form id="pin-form" class="hidden"><label>PIN<input name="pin" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required placeholder="6 digit angka"></label><p id="pin-error" class="error hidden" role="alert"></p><button type="submit"><span>Masuk dengan PIN</span><span aria-hidden="true">→</span></button></form>
         <p class="role-note"><span>Admin</span> Dashboard & operasional <i></i> <span>Kasir</span> POS & stok</p>

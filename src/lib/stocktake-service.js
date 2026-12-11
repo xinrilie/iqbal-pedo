@@ -60,7 +60,7 @@ export async function createStocktake({ companyId, outletId, stockLocationId, us
     const inserted = await client.query(
       `INSERT INTO gcims.stocktakes
         (company_id,outlet_id,stock_location_id,stocktake_number,status,cutoff_at,started_at,created_by,notes)
-       VALUES ($1,$2,$3,'ST-'||strftime('%y%m%d','now')||'-'||$4,'counting',now(),now(),$5,$6)
+       VALUES ($1,$2,$3,'ST-'||strftime('%Y%m%d','now')||'-'||$4,'counting',now(),now(),$5,$6)
        RETURNING *`,
       [companyId, outletId, stockLocationId, suffix, userId, notes]
     );
@@ -79,21 +79,28 @@ export async function createStocktake({ companyId, outletId, stockLocationId, us
     );
     if (negative.rowCount) throw conflict('NEGATIVE_STOCK_REQUIRES_REVIEW', `Saldo ledger negatif untuk ${negative.rows[0].sku}; perbaiki sumber data sebelum opname.`);
 
-    await client.query('UPDATE gcims.stocktakes SET cutoff_at=clock_timestamp() WHERE company_id=$1 AND id=$2', [companyId, stocktake.id]);
-    const snapshot = await client.query(
-      `INSERT INTO gcims.stocktake_items
-        (company_id,stocktake_id,stock_location_id,inventory_item_id,lot_id,system_qty_base)
-       SELECT ii.company_id,$1,$3,ii.id,soh.lot_id,COALESCE(soh.on_hand_qty_base,0)
+    await client.query('UPDATE gcims.stocktakes SET cutoff_at=now() WHERE company_id=$1 AND id=$2', [companyId, stocktake.id]);
+    const candidates = await client.query(
+      `SELECT ii.id AS inventory_item_id, soh.lot_id, COALESCE(soh.on_hand_qty_base,0) AS system_qty_base
          FROM gcims.inventory_items ii
          LEFT JOIN gcims.v_stock_on_hand soh
-           ON soh.company_id=ii.company_id AND soh.outlet_id=$2
-          AND soh.stock_location_id=$3 AND soh.inventory_item_id=ii.id
-        WHERE ii.company_id=$4 AND ii.is_active
+           ON soh.company_id=ii.company_id AND soh.outlet_id=$1
+          AND soh.stock_location_id=$2 AND soh.inventory_item_id=ii.id
+        WHERE ii.company_id=$3 AND ii.is_active
           AND ((ii.track_lot AND soh.lot_id IS NOT NULL AND soh.on_hand_qty_base>0)
             OR (NOT ii.track_lot AND soh.lot_id IS NULL))
-       RETURNING id`,
-      [stocktake.id, outletId, stockLocationId, companyId]
+        ORDER BY ii.id`,
+      [outletId, stockLocationId, companyId]
     );
+    for (const row of candidates.rows) {
+      await client.query(
+        `INSERT INTO gcims.stocktake_items
+          (id,company_id,stocktake_id,stock_location_id,inventory_item_id,lot_id,system_qty_base)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [randomUUID(), companyId, stocktake.id, stockLocationId, row.inventory_item_id, row.lot_id ?? null, row.system_qty_base]
+      );
+    }
+    const snapshot = { rowCount: candidates.rows.length };
     if (!snapshot.rowCount) throw conflict('EMPTY_STOCKTAKE', 'Tidak ada item aktif untuk dihitung di lokasi ini.');
     await writeAudit(client, {
       companyId, outletId, userId, action: 'inventory.stocktake.started', stocktakeId: stocktake.id,
